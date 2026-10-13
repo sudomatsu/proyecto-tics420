@@ -291,6 +291,14 @@ export function DataModelEditor({ projectId }: { projectId: string }) {
             {reopening ? "Reabriendo…" : "Reabrir para editar"}
           </button>
         )}
+        {locked && (
+          <Link
+            href={`/dashboard/projects/${projectId}/apispec`}
+            className="rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900"
+          >
+            Ir a especificación API
+          </Link>
+        )}
       </div>
 
       {draft && payload.dataModel && (

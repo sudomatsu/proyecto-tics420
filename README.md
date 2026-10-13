@@ -156,12 +156,40 @@ Estados: `DRAFT` | `APPROVED`.
 5. Aprobar → no se puede editar/regenerar hasta reabrir
 6. Reabrir → vuelve a `DRAFT`
 
+## Especificación API del producto (Sprint 5)
+
+Inventario de endpoints del **producto ideado** (no de Ideator), generado desde definición `READY` + modelo de datos `APPROVED`: CRUD, contratos, matriz 401/403 y aprobación bloqueante.
+
+### UI
+
+- `/dashboard/projects/[id]/apispec` — generar, editar endpoints, aprobar/reabrir
+- Enlaces desde el detalle del proyecto y desde el modelo aprobado
+
+Estados: `DRAFT` | `APPROVED`.
+
+### API
+
+| Método | Ruta | Notas |
+|--------|------|-------|
+| `GET/PATCH` | `/api/projects/[id]/apispec` | GET puede devolver `null`; PATCH con `version` |
+| `POST` | `/api/projects/[id]/apispec/generate` | Requiere definición READY + datamodel APPROVED |
+| `POST` | `/api/projects/[id]/apispec/approve` | Valida contratos y bloquea como referencia |
+| `POST` | `/api/projects/[id]/apispec/reopen` | APPROVED → DRAFT |
+
+### Checklist manual Sprint 5
+
+1. Aprobar modelo de datos → abrir Especificación API
+2. Generar sin modelo APPROVED → `422`
+3. Generar → inventario CRUD con 401/403 en endpoints de dominio
+4. Editar endpoint → guardar; versión vieja → `409`
+5. Aprobar → bloquea edición hasta reabrir
+
 ## Estructura
 
 ```
 app/
   api/projects|invitations|health|me
-  dashboard/projects/[id]/definition|datamodel
+  dashboard/projects/[id]/definition|datamodel|apispec
   sign-in|sign-up
 lib/
   auth.ts
@@ -169,6 +197,7 @@ lib/
   projects/     # ensureUser, access, service, audit
   definition/   # schema, evaluate, service (Sprint 3)
   datamodel/    # generate, mermaid, validate, service (Sprint 4)
+  apispec/      # generate, validate, service (Sprint 5)
 prisma/
   schema.prisma
   migrations/
@@ -182,4 +211,4 @@ proxy.ts
 - Nunca commits de `.env.local` ni secretos
 - Listados y detalle de proyectos solo con membership
 - Distinción 401 (sin sesión) vs 403 (sin permiso)
-- Definición y modelo de datos solo con membership del proyecto
+- Definición, modelo de datos y API spec solo con membership del proyecto
