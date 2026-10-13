@@ -549,6 +549,14 @@ export function DefinitionWizard({ projectId }: { projectId: string }) {
               ? "Marcando…"
               : "Marcar definición lista"}
         </button>
+        {payload.definition.status === "READY" && (
+          <Link
+            href={`/dashboard/projects/${projectId}/datamodel`}
+            className="w-fit rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900"
+          >
+            Ir al modelo de datos
+          </Link>
+        )}
       </section>
     </div>
   );

@@ -147,12 +147,20 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
           {project.name}
         </h1>
         <p className="mt-1 text-sm text-zinc-500">Versión {project.version}</p>
-        <Link
-          href={`/dashboard/projects/${projectId}/definition`}
-          className="mt-4 inline-flex w-fit rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-600"
-        >
-          Definición del producto
-        </Link>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Link
+            href={`/dashboard/projects/${projectId}/definition`}
+            className="inline-flex w-fit rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-600"
+          >
+            Definición del producto
+          </Link>
+          <Link
+            href={`/dashboard/projects/${projectId}/datamodel`}
+            className="inline-flex w-fit rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900"
+          >
+            Modelo de datos
+          </Link>
+        </div>
       </div>
 
       <section className="flex flex-col gap-3">
