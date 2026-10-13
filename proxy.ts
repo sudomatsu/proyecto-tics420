@@ -5,8 +5,10 @@ const isPublicRoute = createRouteMatcher([
   "/sign-in(.*)",
   "/sign-up(.*)",
   "/api/health",
-  // Auth is enforced inside the route handler (401 JSON, not HTML redirect).
+  // Auth/resource checks live in handlers (401/403 JSON, not HTML redirect).
   "/api/me",
+  "/api/projects(.*)",
+  "/api/invitations(.*)",
 ]);
 
 export default clerkMiddleware(async (auth, req) => {
