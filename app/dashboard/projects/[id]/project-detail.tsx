@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import { alertError, toastError, toastSuccess } from "@/lib/swal";
 
 type Member = {
   id: string;
@@ -30,12 +31,12 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
   const [name, setName] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"EDITOR" | "VIEWER">("EDITOR");
-  const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    setError(null);
     try {
       const [projectRes, auditRes] = await Promise.all([
         fetch(`/api/projects/${projectId}`),
@@ -55,58 +56,68 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
       setProject(projectBody.project);
       setName(projectBody.project.name);
       setAudit(auditBody.events);
+      setLoadError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error desconocido");
+      const message =
+        err instanceof Error ? err.message : "Error desconocido";
+      setLoadError(message);
+      await alertError("Error al cargar el proyecto", message);
     } finally {
       setLoading(false);
     }
   }, [projectId]);
 
   useEffect(() => {
-    // Montaje: carga inicial del proyecto y auditoría.
     // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch on mount
     void load();
   }, [load]);
 
   async function onSave(event: FormEvent) {
     event.preventDefault();
-    if (!project) return;
-    setError(null);
-    setMessage(null);
-    const res = await fetch(`/api/projects/${projectId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, version: project.version }),
-    });
-    const body = await res.json();
-    if (!res.ok) {
-      setError(body.error ?? "No se pudo actualizar");
-      if (res.status === 409) {
-        await load();
+    if (!project || saving) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/projects/${projectId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, version: project.version }),
+      });
+      const body = await res.json();
+      if (!res.ok) {
+        await toastError(body.error ?? "No se pudo actualizar");
+        if (res.status === 409) {
+          await load();
+        }
+        return;
       }
-      return;
+      await toastSuccess("Proyecto actualizado");
+      await load();
+    } finally {
+      setSaving(false);
     }
-    setMessage("Proyecto actualizado");
-    await load();
   }
 
   async function onInvite(event: FormEvent) {
     event.preventDefault();
-    setError(null);
-    setMessage(null);
-    const res = await fetch(`/api/projects/${projectId}/invitations`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: inviteEmail, role: inviteRole }),
-    });
-    const body = await res.json();
-    if (!res.ok) {
-      setError(body.error ?? "No se pudo invitar");
-      return;
+    if (inviting) return;
+    setInviting(true);
+    try {
+      const res = await fetch(`/api/projects/${projectId}/invitations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: inviteEmail, role: inviteRole }),
+      });
+      const body = await res.json();
+      if (!res.ok) {
+        await toastError(body.error ?? "No se pudo invitar");
+        return;
+      }
+      setInviteEmail("");
+      await toastSuccess(`Invitación enviada a ${body.invitation.email}`);
+      await load();
+    } finally {
+      setInviting(false);
     }
-    setInviteEmail("");
-    setMessage(`Invitación enviada a ${body.invitation.email}`);
-    await load();
   }
 
   if (loading) {
@@ -118,7 +129,7 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
   if (!project) {
     return (
       <p className="text-sm text-red-600">
-        {error ?? "Proyecto no disponible"}
+        {loadError ?? "Proyecto no disponible"}
       </p>
     );
   }
@@ -138,31 +149,22 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
         <p className="mt-1 text-sm text-zinc-500">Versión {project.version}</p>
       </div>
 
-      {error ? (
-        <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
-          {error}
-        </p>
-      ) : null}
-      {message ? (
-        <p className="rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-800 dark:border-teal-900 dark:bg-teal-950/40 dark:text-teal-200">
-          {message}
-        </p>
-      ) : null}
-
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">Editar nombre</h2>
         <form onSubmit={onSave} className="flex flex-wrap gap-3">
           <input
             value={name}
             onChange={(event) => setName(event.target.value)}
-            className="min-w-[220px] flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
+            disabled={saving}
+            className="min-w-[220px] flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950"
             required
           />
           <button
             type="submit"
-            className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-600"
+            disabled={saving || !name.trim()}
+            className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-600 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Guardar
+            {saving ? "Guardando…" : "Guardar"}
           </button>
         </form>
       </section>
@@ -175,24 +177,27 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
             value={inviteEmail}
             onChange={(event) => setInviteEmail(event.target.value)}
             placeholder="correo@ejemplo.com"
-            className="min-w-[220px] flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
+            disabled={inviting}
+            className="min-w-[220px] flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950"
             required
           />
           <select
             value={inviteRole}
+            disabled={inviting}
             onChange={(event) =>
               setInviteRole(event.target.value as "EDITOR" | "VIEWER")
             }
-            className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
+            className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950"
           >
             <option value="EDITOR">EDITOR</option>
             <option value="VIEWER">VIEWER</option>
           </select>
           <button
             type="submit"
-            className="rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900"
+            disabled={inviting || !inviteEmail.trim()}
+            className="rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:hover:bg-zinc-900"
           >
-            Invitar
+            {inviting ? "Invitando…" : "Invitar"}
           </button>
         </form>
       </section>
