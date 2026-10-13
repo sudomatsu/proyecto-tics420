@@ -127,18 +127,48 @@ VIEWER lee; OWNER/EDITOR editan. Anti-IDOR igual que Sprint 2.
 5. Completar mínimos (problema, usuarios, MVP, recorrido, multi-usuario, requisitos, seguridad, casos de borde) → marcar lista → `READY`
 6. PATCH con `version` vieja → `409`
 
+## Modelo físico de datos (Sprint 4)
+
+Propuesta automática (determinista) a partir de una definición `READY`: entidades, atributos (PK/FK/índices), relaciones, diagrama Mermaid, edición colaborativa y aprobación bloqueante.
+
+### UI
+
+- `/dashboard/projects/[id]/datamodel` — generar, editar, aprobar/reabrir
+- Enlaces desde el detalle del proyecto y desde la definición lista
+
+Estados: `DRAFT` | `APPROVED`.
+
+### API
+
+| Método | Ruta | Notas |
+|--------|------|-------|
+| `GET/PATCH` | `/api/projects/[id]/datamodel` | GET puede devolver `null`; PATCH con `version` |
+| `POST` | `/api/projects/[id]/datamodel/generate` | Requiere definición READY; no regenera si APPROVED |
+| `POST` | `/api/projects/[id]/datamodel/approve` | Valida estructura y bloquea como referencia |
+| `POST` | `/api/projects/[id]/datamodel/reopen` | APPROVED → DRAFT |
+
+### Checklist manual Sprint 4
+
+1. Marcar definición READY → abrir Modelo de datos
+2. Generar sin READY → `422`
+3. Generar con READY → explicación, entidades justificadas y diagrama ER
+4. Editar atributo/relación → guardar; versión vieja → `409`
+5. Aprobar → no se puede editar/regenerar hasta reabrir
+6. Reabrir → vuelve a `DRAFT`
+
 ## Estructura
 
 ```
 app/
   api/projects|invitations|health|me
-  dashboard/projects/[id]/definition
+  dashboard/projects/[id]/definition|datamodel
   sign-in|sign-up
 lib/
   auth.ts
   db.ts
   projects/     # ensureUser, access, service, audit
   definition/   # schema, evaluate, service (Sprint 3)
+  datamodel/    # generate, mermaid, validate, service (Sprint 4)
 prisma/
   schema.prisma
   migrations/
@@ -152,4 +182,4 @@ proxy.ts
 - Nunca commits de `.env.local` ni secretos
 - Listados y detalle de proyectos solo con membership
 - Distinción 401 (sin sesión) vs 403 (sin permiso)
-- Definición del producto solo con membership del proyecto
+- Definición y modelo de datos solo con membership del proyecto
