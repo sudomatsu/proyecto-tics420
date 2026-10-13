@@ -1,0 +1,92 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum MemberRole {
+  OWNER
+  EDITOR
+  VIEWER
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+}
+
+model User {
+  id          String   @id @default(cuid())
+  clerkUserId String   @unique
+  email       String
+  createdAt   DateTime @default(now())
+
+  memberships       ProjectMember[]
+  createdProjects   Project[]           @relation("ProjectCreator")
+  sentInvitations   ProjectInvitation[] @relation("InvitationSender")
+  auditEvents       AuditEvent[]
+
+  @@index([email])
+}
+
+model Project {
+  id          String   @id @default(cuid())
+  name        String
+  createdById String
+  version     Int      @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  createdBy   User                @relation("ProjectCreator", fields: [createdById], references: [id])
+  members     ProjectMember[]
+  invitations ProjectInvitation[]
+  auditEvents AuditEvent[]
+}
+
+model ProjectMember {
+  id        String     @id @default(cuid())
+  projectId String
+  userId    String
+  role      MemberRole
+  createdAt DateTime   @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@index([userId])
+}
+
+model ProjectInvitation {
+  id         String           @id @default(cuid())
+  projectId  String
+  email      String
+  role       MemberRole
+  status     InvitationStatus @default(PENDING)
+  invitedById String
+  createdAt  DateTime         @default(now())
+
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  invitedBy User    @relation("InvitationSender", fields: [invitedById], references: [id])
+
+  @@index([email, status])
+  @@index([projectId])
+}
+
+model AuditEvent {
+  id          String   @id @default(cuid())
+  projectId   String
+  actorUserId String
+  action      String
+  summary     String
+  createdAt   DateTime @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  actor   User    @relation(fields: [actorUserId], references: [id])
+
+  @@index([projectId, createdAt])
+}

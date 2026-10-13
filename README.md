@@ -2,12 +2,13 @@
 
 Aplicación multiusuario para transformar una idea informal en una especificación de software clara, consistente y utilizable por una IA externa.
 
-Stack actual (Sprint 1): **Next.js 16**, **Clerk** (email/password, Google OAuth, passkeys).
+Stack: **Next.js 16**, **Clerk**, **Postgres + Prisma**.
 
 ## Requisitos
 
 - Node.js 20+
-- Cuenta Clerk (o keys de desarrollo generadas por `clerk init`)
+- Cuenta Clerk
+- Postgres accesible vía `DATABASE_URL`
 
 ## Instalación
 
@@ -16,23 +17,24 @@ npm install
 cp .env.example .env.local
 ```
 
-Si aún no tienes keys, ejecuta:
-
-```bash
-npx clerk@latest init
-```
-
-Eso escribe `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` y `CLERK_SECRET_KEY` en `.env.local`.
-
-Asegura estas rutas en `.env.local`:
+Completa en `.env.local`:
 
 ```env
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_...
+CLERK_SECRET_KEY=sk_test_...
 NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in
 NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up
 NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL=/dashboard
 NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL=/dashboard
 NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL=/dashboard
 NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL=/dashboard
+DATABASE_URL=postgresql://USER:PASSWORD@HOST:PORT/DATABASE?sslmode=require
+```
+
+Aplica migraciones:
+
+```bash
+npm run db:migrate
 ```
 
 ## Ejecutar en local
@@ -48,60 +50,74 @@ Abre [http://localhost:3000](http://localhost:3000).
 | Comando | Descripción |
 |---------|-------------|
 | `npm run dev` | Servidor de desarrollo |
-| `npm run build` | Build de producción |
+| `npm run build` | `prisma generate` + build Next |
 | `npm start` | Servidor de producción |
 | `npm run lint` | ESLint |
-| `npm test` | Vitest (health + `/api/me`) |
+| `npm test` | Vitest |
+| `npm run db:generate` | Genera Prisma Client |
+| `npm run db:migrate` | Migra schema a Postgres |
+| `npm run db:studio` | Prisma Studio |
 
-## Autenticación (Clerk)
+## Autenticación (Sprint 1)
 
-### Pantallas
-
-- `/sign-in` — login (email/password, Google, passkeys)
-- `/sign-up` — registro
-- `/dashboard` — área privada (requiere sesión)
+- `/sign-in`, `/sign-up` — Clerk (password, Google, passkeys en development)
+- `/dashboard` — área privada
 - `GET /api/health` — público
-- `GET /api/me` — `401` sin sesión, `200` con `userId`
+- `GET /api/me` — `401` / `200 { userId }`
 
-### Habilitar Google OAuth y passkeys
+## Proyectos y colaboración (Sprint 2)
 
-La app accountless de desarrollo suele traer email/password. Para Google y passkeys:
+Proyectos **privados por defecto**. La autorización se valida siempre en backend (anti-IDOR).
 
-1. Reclama la aplicación: `npx clerk@latest auth login`
-2. En [Clerk Dashboard](https://dashboard.clerk.com) → **User & authentication**:
-   - Password: ON
-   - Passkeys: ON
-3. En **SSO connections** → agrega **Google**
-4. Reinicia `npm run dev` y verifica el botón Google en `/sign-in` y `/sign-up`
+### UI
 
-Tras el primer login, crea una passkey desde el menú de usuario (`UserButton` → Manage account).
+- `/dashboard` — listar/crear proyectos + aceptar invitaciones
+- `/dashboard/projects/[id]` — editar nombre (con `version`), invitar, miembros, auditoría
 
-### Checklist manual de login
+### API
 
-1. Abrir `/sign-up`, crear cuenta con email/password → llega a `/dashboard`
-2. Cerrar sesión desde `UserButton`
-3. Entrar en `/sign-in` con password → `/dashboard`
-4. Entrar con Google (si está habilitado) → mismo flujo, sin sesión parcial al cancelar
-5. Crear passkey en el perfil y volver a entrar con passkey
-6. Sin sesión, `/dashboard` y `/api/me` deben redirigir / responder `401`
+| Método | Ruta | Notas |
+|--------|------|-------|
+| `GET/POST` | `/api/projects` | Solo proyectos del usuario / crear como OWNER |
+| `GET/PATCH` | `/api/projects/[id]` | 401/403/404; PATCH requiere `version` (409 si conflicto) |
+| `GET` | `/api/projects/[id]/members` | Miembros |
+| `POST` | `/api/projects/[id]/invitations` | Invite por email (`EDITOR`/`VIEWER`) |
+| `GET` | `/api/projects/[id]/audit` | Eventos recientes |
+| `GET` | `/api/invitations` | Pendientes del email del usuario |
+| `POST` | `/api/invitations/[id]/accept` | Aceptar invitación |
+
+Roles: `OWNER` | `EDITOR` | `VIEWER`. Solo OWNER/EDITOR editan e invitan.
+
+### Checklist manual Sprint 2
+
+1. Crear proyecto A como usuario 1 → aparece en su lista
+2. Usuario 2 no ve el proyecto A en `GET /api/projects` ni en UI
+3. `GET /api/projects/<id-de-A>` como usuario 2 → `403`
+4. Sin sesión → `401`
+5. Invitar email de usuario 2 → aceptar desde dashboard → acceso OK
+6. Editar nombre con `version` vieja → `409`
 
 ## Estructura
 
 ```
 app/
-  api/health     # health check público
-  api/me         # identidad autenticada
-  components/    # header y UI compartida
-  dashboard/     # área privada
-  sign-in/       # login Clerk
-  sign-up/       # registro Clerk
-lib/             # helpers de auth
-tests/           # Vitest
-proxy.ts         # clerkMiddleware (Next.js 16)
+  api/projects|invitations|health|me
+  dashboard/projects/[id]
+  sign-in|sign-up
+lib/
+  auth.ts
+  db.ts
+  projects/     # ensureUser, access, service, audit
+prisma/
+  schema.prisma
+  migrations/
+generated/prisma/  # cliente generado (gitignore)
+tests/
+proxy.ts
 ```
 
 ## Seguridad
 
 - Nunca commits de `.env.local` ni secretos
-- Usa `.env.example` solo como plantilla
-- La autorización de proyectos se validará siempre en backend (sprints siguientes)
+- Listados y detalle de proyectos solo con membership
+- Distinción 401 (sin sesión) vs 403 (sin permiso)
