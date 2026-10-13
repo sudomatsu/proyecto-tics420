@@ -1,4 +1,5 @@
-import { SignIn } from "@clerk/nextjs";
+import { Suspense } from "react";
+import { SignInForm } from "./sign-in-form";
 
 export default function SignInPage() {
   return (
@@ -15,13 +16,13 @@ export default function SignInPage() {
             Email y contraseña, Google o passkey.
           </p>
         </div>
-        <SignIn
-          routing="path"
-          path="/sign-in"
-          signUpUrl="/sign-up"
-          forceRedirectUrl="/dashboard"
-          fallbackRedirectUrl="/dashboard"
-        />
+        <Suspense
+          fallback={
+            <div className="h-[420px] w-full max-w-sm animate-pulse rounded-xl bg-zinc-200 dark:bg-zinc-800" />
+          }
+        >
+          <SignInForm />
+        </Suspense>
       </div>
     </main>
   );
