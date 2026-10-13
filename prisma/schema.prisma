@@ -19,6 +19,22 @@ enum InvitationStatus {
   REVOKED
 }
 
+enum DefinitionStatus {
+  DRAFT
+  BLOCKED
+  READY
+}
+
+enum BlockerSeverity {
+  BLOCKING
+  OPEN
+}
+
+enum BlockerStatus {
+  OPEN
+  RESOLVED
+}
+
 model User {
   id          String   @id @default(cuid())
   clerkUserId String   @unique
@@ -45,6 +61,7 @@ model Project {
   members     ProjectMember[]
   invitations ProjectInvitation[]
   auditEvents AuditEvent[]
+  definition  ProductDefinition?
 }
 
 model ProjectMember {
@@ -62,13 +79,13 @@ model ProjectMember {
 }
 
 model ProjectInvitation {
-  id         String           @id @default(cuid())
-  projectId  String
-  email      String
-  role       MemberRole
-  status     InvitationStatus @default(PENDING)
+  id          String           @id @default(cuid())
+  projectId   String
+  email       String
+  role        MemberRole
+  status      InvitationStatus @default(PENDING)
   invitedById String
-  createdAt  DateTime         @default(now())
+  createdAt   DateTime         @default(now())
 
   project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   invitedBy User    @relation("InvitationSender", fields: [invitedById], references: [id])
@@ -89,4 +106,36 @@ model AuditEvent {
   actor   User    @relation(fields: [actorUserId], references: [id])
 
   @@index([projectId, createdAt])
+}
+
+model ProductDefinition {
+  id        String           @id @default(cuid())
+  projectId String           @unique
+  status    DefinitionStatus @default(DRAFT)
+  version   Int              @default(1)
+  sections  Json             @default("{}")
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  project  Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  blockers BlockingQuestion[]
+}
+
+model BlockingQuestion {
+  id           String          @id @default(cuid())
+  definitionId String
+  code         String
+  section      String
+  question     String
+  reason       String
+  severity     BlockerSeverity
+  status       BlockerStatus   @default(OPEN)
+  answer       String?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  definition ProductDefinition @relation(fields: [definitionId], references: [id], onDelete: Cascade)
+
+  @@unique([definitionId, code])
+  @@index([definitionId, status])
 }

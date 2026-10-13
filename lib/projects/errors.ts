@@ -3,7 +3,8 @@ export type ApiErrorCode =
   | "FORBIDDEN"
   | "NOT_FOUND"
   | "CONFLICT"
-  | "VALIDATION";
+  | "VALIDATION"
+  | "UNPROCESSABLE";
 
 export class AppError extends Error {
   readonly code: ApiErrorCode;
@@ -35,4 +36,8 @@ export function conflict(message = "Conflict") {
 
 export function validation(message: string) {
   return new AppError("VALIDATION", message, 400);
+}
+
+export function unprocessable(message: string) {
+  return new AppError("UNPROCESSABLE", message, 422);
 }

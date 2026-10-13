@@ -97,17 +97,48 @@ Roles: `OWNER` | `EDITOR` | `VIEWER`. Solo OWNER/EDITOR editan e invitan.
 5. Invitar email de usuario 2 → aceptar desde dashboard → acceso OK
 6. Editar nombre con `version` vieja → `409`
 
+## Definición inicial del producto (Sprint 3)
+
+Wizard guiado por proyecto para transformar una idea informal en una definición funcional. Motor de **preguntas bloqueantes** (determinista, sin LLM): no se puede marcar `READY` si faltan decisiones críticas.
+
+### UI
+
+- `/dashboard/projects/[id]` — enlace a la definición
+- `/dashboard/projects/[id]/definition` — wizard (Problema → Usuarios/MVP → Requisitos → Casos de borde → Resumen)
+
+Estados: `DRAFT` | `BLOCKED` | `READY`.
+
+### API
+
+| Método | Ruta | Notas |
+|--------|------|-------|
+| `GET/PATCH` | `/api/projects/[id]/definition` | GET crea draft; PATCH con `version` (409 si conflicto) |
+| `POST` | `/api/projects/[id]/definition/blockers/[blockerId]/resolve` | Responde un bloqueo y actualiza secciones |
+| `POST` | `/api/projects/[id]/definition/ready` | Marca READY o `422` con blockers |
+
+VIEWER lee; OWNER/EDITOR editan. Anti-IDOR igual que Sprint 2.
+
+### Checklist manual Sprint 3
+
+1. Abrir un proyecto → “Definición del producto”
+2. Guardar secciones incompletas → estado `BLOCKED` y lista de bloqueos
+3. Resolver un bloqueo o completar campos → el bloqueo desaparece
+4. Intentar “Marcar definición lista” con blockers → `422`
+5. Completar mínimos (problema, usuarios, MVP, recorrido, multi-usuario, requisitos, seguridad, casos de borde) → marcar lista → `READY`
+6. PATCH con `version` vieja → `409`
+
 ## Estructura
 
 ```
 app/
   api/projects|invitations|health|me
-  dashboard/projects/[id]
+  dashboard/projects/[id]/definition
   sign-in|sign-up
 lib/
   auth.ts
   db.ts
   projects/     # ensureUser, access, service, audit
+  definition/   # schema, evaluate, service (Sprint 3)
 prisma/
   schema.prisma
   migrations/
@@ -121,3 +152,4 @@ proxy.ts
 - Nunca commits de `.env.local` ni secretos
 - Listados y detalle de proyectos solo con membership
 - Distinción 401 (sin sesión) vs 403 (sin permiso)
+- Definición del producto solo con membership del proyecto
