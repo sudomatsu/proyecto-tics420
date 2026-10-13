@@ -1,6 +1,7 @@
 import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { Suspense } from "react";
 import { AppHeader } from "./components/AppHeader";
 import "./globals.css";
 
@@ -28,7 +29,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="flex min-h-full flex-col bg-[var(--background)] text-[var(--foreground)]">
         <ClerkProvider>
-          <AppHeader />
+          <Suspense
+            fallback={
+              <header className="h-[65px] border-b border-zinc-200 dark:border-zinc-800" />
+            }
+          >
+            <AppHeader />
+          </Suspense>
           {children}
         </ClerkProvider>
       </body>

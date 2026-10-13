@@ -1,7 +1,8 @@
 import { currentUser } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 
-export default async function DashboardPage() {
+async function DashboardContent() {
   const user = await currentUser();
 
   if (!user) {
@@ -53,5 +54,20 @@ export default async function DashboardPage() {
         cerrar sesión o conectar proveedores.
       </p>
     </main>
+  );
+}
+
+export default function DashboardPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-6 py-12">
+          <div className="h-8 w-48 animate-pulse rounded bg-zinc-200 dark:bg-zinc-800" />
+          <div className="h-40 animate-pulse rounded-2xl bg-zinc-200 dark:bg-zinc-800" />
+        </main>
+      }
+    >
+      <DashboardContent />
+    </Suspense>
   );
 }
