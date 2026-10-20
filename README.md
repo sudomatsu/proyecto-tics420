@@ -212,12 +212,40 @@ Estados: `DRAFT` | `APPROVED`.
 4. Verificar que endpoints de dominio tienen acción UI; mutaciones solo editor/owner
 5. Aprobar → bloquea hasta reabrir
 
+## Arquitectura tecnológica (Sprint 7)
+
+Catálogo de **5** arquitecturas (4 base + 1 del equipo), stack operable (persistencia, componentes, Docker, ambientes sin secretos), observabilidad y seguridad/authz por proyecto. Requiere definición READY + datamodel/API/frontend APPROVED.
+
+### UI
+
+- `/dashboard/projects/[id]/architecture` — generar, seleccionar opción, revisar stack/ops, aprobar/reabrir
+- Enlace desde el detalle del proyecto
+
+Estados: `DRAFT` | `APPROVED`.
+
+### API
+
+| Método | Ruta | Notas |
+|--------|------|-------|
+| `GET/PATCH` | `/api/projects/[id]/architecture` | PATCH con `version`; `selectedId` regenera stack |
+| `POST` | `/api/projects/[id]/architecture/generate` | Requiere pipeline hasta frontend APPROVED |
+| `POST` | `/api/projects/[id]/architecture/approve` | Valida catálogo/stack/ops y bloquea |
+| `POST` | `/api/projects/[id]/architecture/reopen` | APPROVED → DRAFT |
+
+### Checklist manual Sprint 7
+
+1. Aprobar frontend → abrir Arquitectura
+2. Generar sin frontend APPROVED → `422`
+3. Ver 5 opciones comparables y selección justificada
+4. Revisar Docker/ambientes/env vars (sin secretos) + obs/seguridad
+5. Cambiar selección → stack se adapta; aprobar bloquea hasta reabrir
+
 ## Estructura
 
 ```
 app/
   api/projects|invitations|health|me
-  dashboard/projects/[id]/definition|datamodel|apispec|frontend
+  dashboard/projects/[id]/definition|datamodel|apispec|frontend|architecture
   sign-in|sign-up
 lib/
   auth.ts
@@ -227,6 +255,7 @@ lib/
   datamodel/    # generate, mermaid, validate, service (Sprint 4)
   apispec/      # generate, validate, service (Sprint 5)
   frontend/     # generate, mermaid, validate, service (Sprint 6)
+  architecture/ # catalog, generate, validate, service (Sprint 7)
 prisma/
   schema.prisma
   migrations/
@@ -240,4 +269,4 @@ proxy.ts
 - Nunca commits de `.env.local` ni secretos
 - Listados y detalle de proyectos solo con membership
 - Distinción 401 (sin sesión) vs 403 (sin permiso)
-- Definición, modelo de datos, API y frontend solo con membership del proyecto
+- Definición, modelo, API, frontend y arquitectura solo con membership del proyecto

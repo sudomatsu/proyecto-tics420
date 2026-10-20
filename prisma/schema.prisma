@@ -50,6 +50,11 @@ enum FrontendSpecStatus {
   APPROVED
 }
 
+enum ArchitectureSpecStatus {
+  DRAFT
+  APPROVED
+}
+
 model User {
   id          String   @id @default(cuid())
   clerkUserId String   @unique
@@ -60,9 +65,10 @@ model User {
   createdProjects   Project[]           @relation("ProjectCreator")
   sentInvitations   ProjectInvitation[] @relation("InvitationSender")
   auditEvents       AuditEvent[]
-  approvedModels         DataModel[]     @relation("DataModelApprover")
-  approvedApiSpecs       ApiSpec[]       @relation("ApiSpecApprover")
-  approvedFrontendSpecs  FrontendSpec[]  @relation("FrontendSpecApprover")
+  approvedModels              DataModel[]        @relation("DataModelApprover")
+  approvedApiSpecs            ApiSpec[]          @relation("ApiSpecApprover")
+  approvedFrontendSpecs       FrontendSpec[]     @relation("FrontendSpecApprover")
+  approvedArchitectureSpecs   ArchitectureSpec[] @relation("ArchitectureSpecApprover")
 
   @@index([email])
 }
@@ -79,10 +85,11 @@ model Project {
   members     ProjectMember[]
   invitations ProjectInvitation[]
   auditEvents AuditEvent[]
-  definition    ProductDefinition?
-  dataModel     DataModel?
-  apiSpec       ApiSpec?
-  frontendSpec  FrontendSpec?
+  definition        ProductDefinition?
+  dataModel         DataModel?
+  apiSpec           ApiSpec?
+  frontendSpec      FrontendSpec?
+  architectureSpec  ArchitectureSpec?
 }
 
 model ProjectMember {
@@ -211,4 +218,24 @@ model FrontendSpec {
 
   project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   approvedBy User?   @relation("FrontendSpecApprover", fields: [approvedById], references: [id])
+}
+
+model ArchitectureSpec {
+  id             String                  @id @default(cuid())
+  projectId      String                  @unique
+  status         ArchitectureSpecStatus  @default(DRAFT)
+  version        Int                     @default(1)
+  explanation    String                  @default("")
+  catalog        Json                    @default("[]")
+  selectedId     String                  @default("")
+  stack          Json                    @default("{}")
+  observability  Json                    @default("{}")
+  security       Json                    @default("{}")
+  approvedAt     DateTime?
+  approvedById   String?
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+
+  project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  approvedBy User?   @relation("ArchitectureSpecApprover", fields: [approvedById], references: [id])
 }
