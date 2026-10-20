@@ -1,7 +1,19 @@
 "use client";
 
+import {
+  ChevronRight,
+  FolderPlus,
+  Loader2,
+  Mail,
+  Plus,
+} from "lucide-react";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import {
+  FieldInput,
+  Panel,
+  PrimaryButton,
+} from "@/app/components/ui/page-shell";
 import { alertError, toastError, toastSuccess } from "@/lib/swal";
 
 type ProjectRow = {
@@ -105,36 +117,34 @@ export function ProjectsPanel() {
   }
 
   if (loading) {
-    return (
-      <div className="h-40 animate-pulse rounded-2xl bg-zinc-200 dark:bg-zinc-800" />
-    );
+    return <div className="h-40 animate-pulse rounded-2xl bg-teal-50/80" />;
   }
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="animate-fade-up flex flex-col gap-6">
       {invitations.length > 0 ? (
-        <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">
-            Invitaciones pendientes
-          </h2>
-          <ul className="flex flex-col gap-2">
+        <Panel
+          title="Invitaciones pendientes"
+          description="Acepta para unirte al proyecto con el rol asignado."
+          icon={Mail}
+        >
+          <ul className="animate-stagger flex flex-col gap-2">
             {invitations.map((invitation) => {
               const busy = acceptingId === invitation.id;
               return (
                 <li
                   key={invitation.id}
-                  className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 py-3 dark:border-zinc-800"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-100 bg-gradient-to-r from-amber-50/80 to-white px-4 py-3.5"
                 >
                   <div>
-                    <p className="font-medium text-zinc-900 dark:text-zinc-50">
+                    <p className="font-semibold text-slate-900">
                       {invitation.project.name}
                     </p>
-                    <p className="text-sm text-zinc-500">
-                      {invitation.invitedBy.email} te invita como{" "}
-                      {invitation.role}
+                    <p className="text-sm text-slate-600">
+                      {invitation.invitedBy.email} · rol {invitation.role}
                     </p>
                   </div>
-                  <button
+                  <PrimaryButton
                     type="button"
                     disabled={busy || acceptingId !== null}
                     onClick={() =>
@@ -143,68 +153,90 @@ export function ProjectsPanel() {
                         invitation.project.name,
                       )
                     }
-                    className="rounded-lg bg-teal-700 px-3 py-2 text-sm font-medium text-white hover:bg-teal-600 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    {busy ? "Aceptando…" : "Aceptar"}
-                  </button>
+                    {busy ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Aceptando…
+                      </>
+                    ) : (
+                      "Aceptar"
+                    )}
+                  </PrimaryButton>
                 </li>
               );
             })}
           </ul>
-        </section>
+        </Panel>
       ) : null}
 
-      <section className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">
-          Tus proyectos
-        </h2>
-        <form onSubmit={onCreate} className="flex flex-wrap gap-3">
-          <input
+      <Panel
+        title="Tus proyectos"
+        description="Cada proyecto tiene su propio pipeline de especificación."
+        icon={FolderPlus}
+      >
+        <form
+          onSubmit={onCreate}
+          className="mb-5 flex flex-wrap gap-3 rounded-xl border border-dashed border-teal-200/80 bg-teal-50/30 p-3"
+        >
+          <FieldInput
             value={name}
             onChange={(event) => setName(event.target.value)}
             placeholder="Nombre del proyecto"
             disabled={creating}
-            className="min-w-[220px] flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950"
+            className="min-w-[220px] flex-1 border-teal-100 bg-white"
             required
           />
-          <button
-            type="submit"
-            disabled={creating || !name.trim()}
-            className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-600 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {creating ? "Creando…" : "Crear proyecto"}
-          </button>
+          <PrimaryButton type="submit" disabled={creating || !name.trim()}>
+            {creating ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Creando…
+              </>
+            ) : (
+              <>
+                <Plus className="h-4 w-4" />
+                Crear proyecto
+              </>
+            )}
+          </PrimaryButton>
         </form>
 
         {projects.length === 0 ? (
-          <p className="text-sm text-zinc-500">
-            Aún no tienes proyectos. Crea uno para empezar.
+          <p className="rounded-xl border border-dashed border-slate-200 px-4 py-10 text-center text-sm text-slate-500">
+            Aún no tienes proyectos. Crea uno para empezar el pipeline.
           </p>
         ) : (
-          <ul className="flex flex-col gap-2">
+          <ul className="animate-stagger grid gap-2 sm:grid-cols-1">
             {projects.map((project) => (
               <li key={project.id}>
                 <Link
                   href={`/dashboard/projects/${project.id}`}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-zinc-200 px-4 py-3 transition hover:border-teal-600 dark:border-zinc-800"
+                  className="ui-focus group flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-gradient-to-r from-white to-teal-50/20 px-4 py-4 transition duration-200 hover:-translate-y-0.5 hover:border-teal-300 hover:shadow-[0_12px_28px_-16px_rgba(15,118,110,0.35)]"
                 >
-                  <div>
-                    <p className="font-medium text-zinc-900 dark:text-zinc-50">
-                      {project.name}
-                    </p>
-                    <p className="text-xs text-zinc-500">
-                      Rol: {project.role ?? "—"} · v{project.version}
-                    </p>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-100 text-sm font-bold text-teal-800 transition group-hover:bg-teal-600 group-hover:text-white">
+                      {project.name.slice(0, 1).toUpperCase()}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-slate-900">
+                        {project.name}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        Rol: {project.role ?? "—"} · v{project.version}
+                      </p>
+                    </div>
                   </div>
-                  <span className="text-sm text-teal-700 dark:text-teal-400">
+                  <span className="inline-flex items-center gap-1 text-sm font-semibold text-teal-700 transition group-hover:gap-2">
                     Abrir
+                    <ChevronRight className="h-4 w-4" aria-hidden />
                   </span>
                 </Link>
               </li>
             ))}
           </ul>
         )}
-      </section>
+      </Panel>
     </div>
   );
 }

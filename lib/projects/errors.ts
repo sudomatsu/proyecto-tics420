@@ -4,7 +4,8 @@ export type ApiErrorCode =
   | "NOT_FOUND"
   | "CONFLICT"
   | "VALIDATION"
-  | "UNPROCESSABLE";
+  | "UNPROCESSABLE"
+  | "SERVICE_UNAVAILABLE";
 
 export class AppError extends Error {
   readonly code: ApiErrorCode;
@@ -40,4 +41,8 @@ export function validation(message: string) {
 
 export function unprocessable(message: string) {
   return new AppError("UNPROCESSABLE", message, 422);
+}
+
+export function serviceUnavailable(message: string) {
+  return new AppError("SERVICE_UNAVAILABLE", message, 503);
 }

@@ -63,6 +63,8 @@ export type ScreenMockup = {
   title: string;
   layout: MockupBlock[];
   states: MockupState[];
+  /** Self-contained HTML document for visual preview (iframe srcdoc). */
+  htmlPreview?: string;
 };
 
 export type ActionMatrixRow = {

@@ -1,13 +1,16 @@
 "use client";
 
+import { Boxes } from "lucide-react";
+import { AiBadge, useAiStatus } from "@/app/components/ui/ai-badge";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { StageHeader } from "@/app/components/ui/stage-header";
 import { toMermaidComponents } from "@/lib/architecture/mermaid";
 import type {
   ArchitectureOptionId,
   ArchitectureSpecDocument,
 } from "@/lib/architecture/schema";
-import { alertError, toastError, toastSuccess } from "@/lib/swal";
+import { alertError, toastError, toastSuccess, withLoading } from "@/lib/swal";
 
 type Payload = {
   architectureSpec: {
@@ -28,14 +31,9 @@ type Payload = {
 
 type Tab = "catalog" | "stack" | "ops";
 
-function statusBadge(status: string) {
-  if (status === "APPROVED") {
-    return "bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-200";
-  }
-  return "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200";
-}
 
 export function ArchitectureEditor({ projectId }: { projectId: string }) {
+  const { configured: aiConfigured } = useAiStatus();
   const [payload, setPayload] = useState<Payload | null>(null);
   const [draft, setDraft] = useState<ArchitectureSpecDocument | null>(null);
   const [loading, setLoading] = useState(true);
@@ -93,17 +91,28 @@ export function ArchitectureEditor({ projectId }: { projectId: string }) {
     if (generating) return;
     setGenerating(true);
     try {
-      const res = await fetch(
-        `/api/projects/${projectId}/architecture/generate`,
-        { method: "POST" },
+      await withLoading(
+        {
+          title: "Generando arquitectura",
+          text: "Catálogo, stack y seguridad. Puede tardar 15–40s.",
+        },
+        async () => {
+          const res = await fetch(
+            `/api/projects/${projectId}/architecture/generate`,
+            { method: "POST" },
+          );
+          const body = await res.json();
+          if (!res.ok) {
+            throw new Error(body.error ?? "No se pudo generar");
+          }
+          applyPayload(body as Payload);
+        },
       );
-      const body = await res.json();
-      if (!res.ok) {
-        await toastError(body.error ?? "No se pudo generar");
-        return;
-      }
-      applyPayload(body as Payload);
       await toastSuccess("Arquitectura generada");
+    } catch (err) {
+      await toastError(
+        err instanceof Error ? err.message : "No se pudo generar",
+      );
     } finally {
       setGenerating(false);
     }
@@ -202,7 +211,7 @@ export function ArchitectureEditor({ projectId }: { projectId: string }) {
 
   if (loading) {
     return (
-      <div className="h-48 animate-pulse rounded-2xl bg-zinc-200 dark:bg-zinc-800" />
+      <div className="h-48 animate-pulse rounded-2xl bg-zinc-200" />
     );
   }
 
@@ -215,39 +224,25 @@ export function ArchitectureEditor({ projectId }: { projectId: string }) {
   }
 
   return (
-    <div className="flex flex-col gap-8">
-      <div>
-        <Link
-          href={`/dashboard/projects/${projectId}`}
-          className="text-sm font-medium text-teal-700 hover:underline dark:text-teal-400"
-        >
-          ← Volver al proyecto
-        </Link>
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <h1 className="text-3xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-            Arquitectura tecnológica
-          </h1>
-          {payload.architectureSpec && (
-            <span
-              className={`rounded-full px-3 py-1 text-xs font-semibold ${statusBadge(payload.architectureSpec.status)}`}
-            >
-              {payload.architectureSpec.status}
-            </span>
-          )}
-        </div>
-        <p className="mt-2 text-sm text-zinc-500">
-          Catálogo de 5 opciones, stack operable, observabilidad y seguridad.
-          {payload.architectureSpec
+    <div className="flex flex-col gap-6">
+      <StageHeader
+        projectId={projectId}
+        title="Arquitectura tecnológica"
+        description={`Catálogo de 5 opciones, stack operable, observabilidad y seguridad.${
+          payload.architectureSpec
             ? ` Versión ${payload.architectureSpec.version}.`
-            : " Aún no hay especificación."}
-        </p>
-      </div>
+            : " Aún no hay especificación."
+        }`}
+        status={payload.architectureSpec?.status}
+        icon={Boxes}
+        actions={<AiBadge />}
+      />
 
       {(!payload.definitionReady ||
         !payload.dataModelApproved ||
         !payload.apiSpecApproved ||
         !payload.frontendApproved) && (
-        <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
+        <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           Se requiere definición READY, modelo APPROVED, API APPROVED y
           frontend APPROVED.{" "}
           <Link
@@ -268,16 +263,14 @@ export function ArchitectureEditor({ projectId }: { projectId: string }) {
         >
           {generating
             ? "Generando…"
-            : payload.architectureSpec
-              ? "Regenerar arquitectura"
-              : "Generar arquitectura"}
+            : `${payload.architectureSpec ? "Regenerar arquitectura" : "Generar arquitectura"}${aiConfigured ? " · Claude" : ""}`}
         </button>
         {payload.architectureSpec && !locked && (
           <button
             type="button"
             disabled={approving}
             onClick={() => void onApprove()}
-            className="rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-700 dark:hover:bg-zinc-900"
+            className="rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 disabled:opacity-60"
           >
             {approving ? "Aprobando…" : "Aprobar arquitectura"}
           </button>
@@ -287,7 +280,7 @@ export function ArchitectureEditor({ projectId }: { projectId: string }) {
             type="button"
             disabled={reopening}
             onClick={() => void onReopen()}
-            className="rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-700 dark:hover:bg-zinc-900"
+            className="rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 disabled:opacity-60"
           >
             {reopening ? "Reabriendo…" : "Reabrir para editar"}
           </button>
@@ -295,7 +288,7 @@ export function ArchitectureEditor({ projectId }: { projectId: string }) {
         {locked && (
           <Link
             href={`/dashboard/projects/${projectId}/consistency`}
-            className="rounded-xl border border-teal-600 px-4 py-2 text-sm font-semibold text-teal-700 hover:bg-teal-50 dark:text-teal-400 dark:hover:bg-teal-950"
+            className="rounded-xl border border-teal-600 px-4 py-2 text-sm font-semibold text-teal-700 hover:bg-teal-50 dark:hover:bg-teal-950"
           >
             Continuar a Consistencia →
           </Link>
@@ -313,11 +306,11 @@ export function ArchitectureEditor({ projectId }: { projectId: string }) {
               onChange={(event) =>
                 setDraft({ ...draft, explanation: event.target.value })
               }
-              className="rounded-xl border border-zinc-300 bg-white px-3 py-2 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950"
+              className="rounded-xl border border-zinc-300 bg-white px-3 py-2 disabled:opacity-60"
             />
           </label>
 
-          <div className="flex flex-wrap gap-2 border-b border-zinc-200 pb-2 dark:border-zinc-800">
+          <div className="flex flex-wrap gap-2 border-b border-zinc-200 pb-2">
             {(
               [
                 ["catalog", "Catálogo (5)"],
@@ -332,7 +325,7 @@ export function ArchitectureEditor({ projectId }: { projectId: string }) {
                 className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
                   tab === id
                     ? "bg-teal-700 text-white"
-                    : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                    : "text-zinc-600 hover:bg-zinc-100"
                 }`}
               >
                 {label}
@@ -344,7 +337,7 @@ export function ArchitectureEditor({ projectId }: { projectId: string }) {
             <section className="flex flex-col gap-4">
               <p className="text-sm text-zinc-500">
                 Seleccionada:{" "}
-                <strong className="text-zinc-800 dark:text-zinc-100">
+                <strong className="text-zinc-800">
                   {draft.catalog.find((o) => o.id === draft.selectedId)?.name ??
                     draft.selectedId}
                 </strong>
@@ -356,8 +349,8 @@ export function ArchitectureEditor({ projectId }: { projectId: string }) {
                     key={option.id}
                     className={`rounded-xl border px-4 py-3 ${
                       selected
-                        ? "border-teal-600 bg-teal-50 dark:bg-teal-950/40"
-                        : "border-zinc-200 dark:border-zinc-800"
+                        ? "border-teal-600 bg-teal-50/40"
+                        : "border-zinc-200"
                     }`}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -378,38 +371,38 @@ export function ArchitectureEditor({ projectId }: { projectId: string }) {
                           type="button"
                           disabled={saving}
                           onClick={() => void onSelect(option.id)}
-                          className="rounded-lg border border-zinc-300 px-3 py-1 text-xs font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900"
+                          className="rounded-lg border border-zinc-300 px-3 py-1 text-xs font-semibold hover:bg-zinc-100"
                         >
                           Seleccionar
                         </button>
                       )}
                       {selected && (
-                        <span className="text-xs font-semibold text-teal-700 dark:text-teal-300">
+                        <span className="text-xs font-semibold text-teal-700">
                           Recomendada / activa
                         </span>
                       )}
                     </div>
-                    <dl className="mt-3 grid gap-2 text-xs text-zinc-600 dark:text-zinc-400 md:grid-cols-2">
+                    <dl className="mt-3 grid gap-2 text-xs text-zinc-600 md:grid-cols-2">
                       <div>
-                        <dt className="font-medium text-zinc-800 dark:text-zinc-200">
+                        <dt className="font-medium text-zinc-800">
                           Persistencia
                         </dt>
                         <dd>{option.persistence}</dd>
                       </div>
                       <div>
-                        <dt className="font-medium text-zinc-800 dark:text-zinc-200">
+                        <dt className="font-medium text-zinc-800">
                           Backend
                         </dt>
                         <dd>{option.backend}</dd>
                       </div>
                       <div>
-                        <dt className="font-medium text-zinc-800 dark:text-zinc-200">
+                        <dt className="font-medium text-zinc-800">
                           Frontend
                         </dt>
                         <dd>{option.frontend}</dd>
                       </div>
                       <div>
-                        <dt className="font-medium text-zinc-800 dark:text-zinc-200">
+                        <dt className="font-medium text-zinc-800">
                           Infra
                         </dt>
                         <dd>{option.infrastructure}</dd>
@@ -418,7 +411,7 @@ export function ArchitectureEditor({ projectId }: { projectId: string }) {
                     <div className="mt-2 grid gap-2 text-xs md:grid-cols-2">
                       <div>
                         <p className="font-medium">Ventajas</p>
-                        <ul className="list-inside list-disc text-zinc-600 dark:text-zinc-400">
+                        <ul className="list-inside list-disc text-zinc-600">
                           {option.pros.map((p) => (
                             <li key={p}>{p}</li>
                           ))}
@@ -426,7 +419,7 @@ export function ArchitectureEditor({ projectId }: { projectId: string }) {
                       </div>
                       <div>
                         <p className="font-medium">Límites</p>
-                        <ul className="list-inside list-disc text-zinc-600 dark:text-zinc-400">
+                        <ul className="list-inside list-disc text-zinc-600">
                           {option.cons.map((c) => (
                             <li key={c}>{c}</li>
                           ))}
@@ -444,32 +437,32 @@ export function ArchitectureEditor({ projectId }: { projectId: string }) {
               <dl className="grid gap-3 md:grid-cols-2">
                 <div>
                   <dt className="font-medium">Persistencia</dt>
-                  <dd className="text-zinc-600 dark:text-zinc-400">
+                  <dd className="text-zinc-600">
                     {draft.stack.persistence}
                   </dd>
                 </div>
                 <div>
                   <dt className="font-medium">Backend</dt>
-                  <dd className="text-zinc-600 dark:text-zinc-400">
+                  <dd className="text-zinc-600">
                     {draft.stack.backend}
                   </dd>
                 </div>
                 <div>
                   <dt className="font-medium">Frontend</dt>
-                  <dd className="text-zinc-600 dark:text-zinc-400">
+                  <dd className="text-zinc-600">
                     {draft.stack.frontend}
                   </dd>
                 </div>
                 <div>
                   <dt className="font-medium">Comunicación</dt>
-                  <dd className="text-zinc-600 dark:text-zinc-400">
+                  <dd className="text-zinc-600">
                     {draft.stack.communication}
                   </dd>
                 </div>
               </dl>
               <div>
                 <h3 className="font-semibold">Docker / contenedores</h3>
-                <p className="mt-1 text-zinc-600 dark:text-zinc-400">
+                <p className="mt-1 text-zinc-600">
                   {draft.stack.docker}
                 </p>
               </div>
@@ -500,14 +493,14 @@ export function ArchitectureEditor({ projectId }: { projectId: string }) {
               </div>
               <div>
                 <h3 className="mb-2 font-semibold">Componentes (Mermaid)</h3>
-                <ul className="mb-2 space-y-1 text-xs text-zinc-600 dark:text-zinc-400">
+                <ul className="mb-2 space-y-1 text-xs text-zinc-600">
                   {draft.stack.components.map((c) => (
                     <li key={c.id}>
                       <strong>{c.name}</strong> — {c.role}
                     </li>
                   ))}
                 </ul>
-                <pre className="overflow-x-auto rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-xs dark:border-zinc-800 dark:bg-zinc-950">
+                <pre className="overflow-x-auto rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-xs">
                   {mermaid}
                 </pre>
               </div>
@@ -518,33 +511,33 @@ export function ArchitectureEditor({ projectId }: { projectId: string }) {
             <section className="flex flex-col gap-4 text-sm">
               <div>
                 <h3 className="font-semibold">Observabilidad</h3>
-                <dl className="mt-2 space-y-2 text-zinc-600 dark:text-zinc-400">
+                <dl className="mt-2 space-y-2 text-zinc-600">
                   <div>
-                    <dt className="font-medium text-zinc-800 dark:text-zinc-200">
+                    <dt className="font-medium text-zinc-800">
                       Logging
                     </dt>
                     <dd>{draft.observability.logging}</dd>
                   </div>
                   <div>
-                    <dt className="font-medium text-zinc-800 dark:text-zinc-200">
+                    <dt className="font-medium text-zinc-800">
                       Métricas
                     </dt>
                     <dd>{draft.observability.metrics}</dd>
                   </div>
                   <div>
-                    <dt className="font-medium text-zinc-800 dark:text-zinc-200">
+                    <dt className="font-medium text-zinc-800">
                       Trazabilidad
                     </dt>
                     <dd>{draft.observability.tracing}</dd>
                   </div>
                   <div>
-                    <dt className="font-medium text-zinc-800 dark:text-zinc-200">
+                    <dt className="font-medium text-zinc-800">
                       Monitoreo
                     </dt>
                     <dd>{draft.observability.monitoring}</dd>
                   </div>
                   <div>
-                    <dt className="font-medium text-zinc-800 dark:text-zinc-200">
+                    <dt className="font-medium text-zinc-800">
                       Health checks
                     </dt>
                     <dd>
@@ -559,33 +552,33 @@ export function ArchitectureEditor({ projectId }: { projectId: string }) {
               </div>
               <div>
                 <h3 className="font-semibold">Seguridad</h3>
-                <dl className="mt-2 space-y-2 text-zinc-600 dark:text-zinc-400">
+                <dl className="mt-2 space-y-2 text-zinc-600">
                   <div>
-                    <dt className="font-medium text-zinc-800 dark:text-zinc-200">
+                    <dt className="font-medium text-zinc-800">
                       Identidad
                     </dt>
                     <dd>{draft.security.identity}</dd>
                   </div>
                   <div>
-                    <dt className="font-medium text-zinc-800 dark:text-zinc-200">
+                    <dt className="font-medium text-zinc-800">
                       Sesión / token
                     </dt>
                     <dd>{draft.security.sessionOrToken}</dd>
                   </div>
                   <div>
-                    <dt className="font-medium text-zinc-800 dark:text-zinc-200">
+                    <dt className="font-medium text-zinc-800">
                       SSO
                     </dt>
                     <dd>{draft.security.sso}</dd>
                   </div>
                   <div>
-                    <dt className="font-medium text-zinc-800 dark:text-zinc-200">
+                    <dt className="font-medium text-zinc-800">
                       Authz por proyecto
                     </dt>
                     <dd>{draft.security.projectAuthorization}</dd>
                   </div>
                   <div>
-                    <dt className="font-medium text-zinc-800 dark:text-zinc-200">
+                    <dt className="font-medium text-zinc-800">
                       Amenazas
                     </dt>
                     <dd>

@@ -70,3 +70,70 @@ export async function confirmAction(opts: {
   });
   return result.isConfirmed;
 }
+
+/** Bloquea la UI con spinner mientras corre una operación larga (Claude / generate). */
+export function showLoading(opts: { title: string; text?: string }) {
+  const baseText = opts.text ?? "Esto puede tardar unos segundos…";
+  void base.fire({
+    title: opts.title,
+    html: `<p class="swal-loading-text">${baseText}</p><p class="mt-2 text-xs text-zinc-400">0s</p>`,
+    allowOutsideClick: false,
+    allowEscapeKey: false,
+    showConfirmButton: false,
+    didOpen: () => {
+      // Por encima de modales de la app (p. ej. preview de mockup en z-1200).
+      const swalRoot = document.querySelector(".swal2-container");
+      if (swalRoot instanceof HTMLElement) {
+        swalRoot.style.zIndex = "2000";
+      }
+      Swal.showLoading();
+      const started = Date.now();
+      const timer = window.setInterval(() => {
+        const secs = Math.floor((Date.now() - started) / 1000);
+        const container = Swal.getHtmlContainer();
+        if (!container) {
+          window.clearInterval(timer);
+          return;
+        }
+        container.innerHTML = `<p class="swal-loading-text">${baseText}</p><p class="mt-2 text-xs text-zinc-400">${secs}s · no cierres esta ventana</p>`;
+      }, 500);
+      const popup = Swal.getPopup();
+      if (popup) {
+        (popup as HTMLElement & { __loadingTimer?: number }).__loadingTimer =
+          timer;
+      }
+    },
+    willClose: () => {
+      const popup = Swal.getPopup() as
+        | (HTMLElement & { __loadingTimer?: number })
+        | null;
+      if (popup?.__loadingTimer) {
+        window.clearInterval(popup.__loadingTimer);
+      }
+    },
+  });
+}
+
+export function closeLoading() {
+  if (Swal.isVisible()) {
+    Swal.close();
+  }
+}
+
+/**
+ * Muestra un modal de carga bloqueante, ejecuta `work` y cierra el modal.
+ * Los errores se propagan para que el caller muestre toast/alert.
+ */
+export async function withLoading<T>(
+  opts: { title: string; text?: string },
+  work: () => Promise<T>,
+): Promise<T> {
+  showLoading(opts);
+  // Deja que el modal pinte antes de bloquear el hilo con fetch.
+  await new Promise((r) => window.setTimeout(r, 30));
+  try {
+    return await work();
+  } finally {
+    closeLoading();
+  }
+}

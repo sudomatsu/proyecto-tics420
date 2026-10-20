@@ -10,7 +10,7 @@ import type {
   DataModelDocument,
   DataRelation,
 } from "@/lib/datamodel/schema";
-import { prisma } from "@/lib/db";
+import { prisma, runTransaction } from "@/lib/db";
 import { assertCanEdit, assertCanView } from "@/lib/projects/access";
 import {
   conflict,
@@ -18,7 +18,16 @@ import {
   unprocessable,
   validation,
 } from "@/lib/projects/errors";
+import {
+  generateFrontendWithClaude,
+  generateHtmlMockupWithClaude,
+  isAiConfigured,
+} from "@/lib/ai";
 import { generateFrontendSpec } from "./generate";
+import {
+  ensureMockupHtmlPreviews,
+  renderMockupHtml,
+} from "./html-mockup";
 import type {
   ActionMatrixRow,
   FrontendSpecDocument,
@@ -172,17 +181,44 @@ export async function generateOrRegenerateFrontendSpec(
     );
   }
 
-  const document = generateFrontendSpec(
-    ctx.dataDocument,
-    ctx.apiDocument,
-    ctx.sections,
+  let document: FrontendSpecDocument;
+  if (isAiConfigured()) {
+    try {
+      document = await generateFrontendWithClaude(
+        ctx.sections,
+        ctx.dataDocument,
+        ctx.apiDocument,
+      );
+    } catch (err) {
+      console.warn(
+        "[frontend] Claude falló, usando generador determinista:",
+        err instanceof Error ? err.message : err,
+      );
+      document = generateFrontendSpec(
+        ctx.dataDocument,
+        ctx.apiDocument,
+        ctx.sections,
+      );
+    }
+  } else {
+    document = generateFrontendSpec(
+      ctx.dataDocument,
+      ctx.apiDocument,
+      ctx.sections,
+    );
+  }
+  document.mockups = ensureMockupHtmlPreviews(
+    document.mockups,
+    document.screens,
   );
   const issues = validateFrontendSpec(document, ctx.apiDocument);
   if (issues.length > 0) {
     throw validation(issues[0]?.message ?? "Frontend generado inválido");
   }
 
-  const spec = await prisma.$transaction(async (tx) => {
+  await prisma.$queryRaw`SELECT 1`;
+
+  const spec = await runTransaction(async (tx) => {
     let saved: FrontendSpec;
     if (existing) {
       const updated = await tx.frontendSpec.updateMany({
@@ -279,7 +315,7 @@ export async function updateFrontendSpec(
     throw validation(issues.map((i) => i.message).join(" · "));
   }
 
-  const spec = await prisma.$transaction(async (tx) => {
+  const spec = await runTransaction(async (tx) => {
     const updated = await tx.frontendSpec.updateMany({
       where: { id: existing.id, version, status: "DRAFT" },
       data: {
@@ -335,7 +371,7 @@ export async function approveFrontendSpec(
     );
   }
 
-  const spec = await prisma.$transaction(async (tx) => {
+  const spec = await runTransaction(async (tx) => {
     const updated = await tx.frontendSpec.updateMany({
       where: { id: existing.id, version: existing.version, status: "DRAFT" },
       data: {
@@ -381,7 +417,7 @@ export async function reopenFrontendSpec(
     throw validation("Solo se puede reabrir un frontend aprobado");
   }
 
-  const spec = await prisma.$transaction(async (tx) => {
+  const spec = await runTransaction(async (tx) => {
     const updated = await tx.frontendSpec.updateMany({
       where: {
         id: existing.id,
@@ -406,6 +442,115 @@ export async function reopenFrontendSpec(
         actorUserId: user.id,
         action: "frontend.reopened",
         summary: "Frontend reabierto para edición",
+      },
+    });
+    return tx.frontendSpec.findUniqueOrThrow({ where: { id: existing.id } });
+  });
+
+  return toPayload(spec, ctx);
+}
+
+/**
+ * Builds / refreshes the HTML preview for one screen mockup.
+ * Prefers Claude; falls back to the deterministic wireframe renderer.
+ */
+export async function enrichMockupHtmlPreview(
+  user: User,
+  projectId: string,
+  screenId: string,
+  options?: { useClaude?: boolean },
+): Promise<FrontendSpecPayload> {
+  await assertCanEdit(projectId, user);
+  const ctx = await getContext(projectId);
+
+  const existing = await prisma.frontendSpec.findUnique({
+    where: { projectId },
+  });
+  if (!existing) {
+    throw notFound("Frontend spec not found");
+  }
+  if (existing.status === "APPROVED") {
+    throw unprocessable(
+      "El frontend está aprobado. Reábrelo antes de regenerar mockups.",
+    );
+  }
+
+  const document = parseDocument(existing);
+  const mockupIndex = document.mockups.findIndex((m) => m.screenId === screenId);
+  if (mockupIndex < 0) {
+    throw notFound("Mockup no encontrado para esa pantalla");
+  }
+  const mockup = document.mockups[mockupIndex]!;
+  const safeScreen: UiScreen = document.screens.find((s) => s.id === screenId) ?? {
+    id: screenId,
+    name: mockup.title,
+    route: "/",
+    kind: "home",
+    purpose: mockup.title,
+    mvpSource: "MVP",
+    rolesAllowed: ["viewer"],
+    relatedEntityIds: [],
+  };
+
+  const project = await prisma.project.findUnique({
+    where: { id: projectId },
+    select: { name: true },
+  });
+  const productName = project?.name ?? "Producto";
+
+  const preferClaude = options?.useClaude !== false && isAiConfigured();
+  let html: string;
+  let source: "claude" | "deterministic" = "deterministic";
+  if (preferClaude) {
+    try {
+      html = await generateHtmlMockupWithClaude({
+        productName,
+        screen: safeScreen,
+        mockup,
+      });
+      source = "claude";
+    } catch (err) {
+      console.warn(
+        "[frontend] HTML Claude falló, usando wireframe:",
+        err instanceof Error ? err.message : err,
+      );
+      html = renderMockupHtml(mockup, safeScreen);
+    }
+  } else {
+    html = renderMockupHtml(mockup, safeScreen);
+  }
+
+  const nextMockups = document.mockups.map((m, i) =>
+    i === mockupIndex ? { ...m, htmlPreview: html } : m,
+  );
+
+  await prisma.$queryRaw`SELECT 1`;
+  const spec = await runTransaction(async (tx) => {
+    const updated = await tx.frontendSpec.updateMany({
+      where: {
+        id: existing.id,
+        version: existing.version,
+        status: "DRAFT",
+      },
+      data: {
+        mockups: asJson(nextMockups),
+        version: { increment: 1 },
+      },
+    });
+    if (updated.count === 0) {
+      throw conflict(
+        "El frontend fue modificado por otro usuario. Recarga e intenta de nuevo.",
+      );
+    }
+    await tx.auditEvent.create({
+      data: {
+        projectId,
+        actorUserId: user.id,
+        action: "frontend.mockup_html",
+        summary:
+          source === "claude"
+            ? `Mockup HTML con Claude: ${safeScreen.name}`
+            : `Mockup HTML wireframe: ${safeScreen.name}`,
       },
     });
     return tx.frontendSpec.findUniqueOrThrow({ where: { id: existing.id } });

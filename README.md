@@ -2,13 +2,16 @@
 
 Aplicación multiusuario para transformar una idea informal en una especificación de software clara, consistente y utilizable por una IA externa.
 
-Stack: **Next.js 16**, **Clerk**, **Postgres + Prisma**.
+Stack: **Next.js 16**, **Clerk**, **Postgres + Prisma**, **Claude (Anthropic)**.
 
 ## Requisitos
 
 - Node.js 20+
 - Cuenta Clerk
 - Postgres accesible vía `DATABASE_URL`
+- API key de Anthropic (`ANTHROPIC_API_KEY`) para asistencia LLM
+
+> Claude genera definición desde idea informal y potencia los botones **Generar** (datos, API, frontend, arquitectura). Si Claude falla o la respuesta no valida, se usa el generador determinista. Consistencia y export siguen deterministas.
 
 ## Instalación
 
@@ -29,6 +32,8 @@ NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL=/dashboard
 NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL=/dashboard
 NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL=/dashboard
 DATABASE_URL=postgresql://USER:PASSWORD@HOST:PORT/DATABASE?sslmode=require
+ANTHROPIC_API_KEY=sk-ant-...
+ANTHROPIC_MODEL=claude-sonnet-5-5
 ```
 
 Aplica migraciones:
@@ -99,7 +104,7 @@ Roles: `OWNER` | `EDITOR` | `VIEWER`. Solo OWNER/EDITOR editan e invitan.
 
 ## Definición inicial del producto (Sprint 3)
 
-Wizard guiado por proyecto para transformar una idea informal en una definición funcional. Motor de **preguntas bloqueantes** (determinista, sin LLM): no se puede marcar `READY` si faltan decisiones críticas.
+Wizard guiado por proyecto para transformar una idea informal en una definición funcional. **Generar con Claude** completa las secciones desde un texto libre; el motor de **preguntas bloqueantes** sigue validando localmente: no se puede marcar `READY` si faltan decisiones críticas.
 
 ### UI
 
@@ -129,7 +134,7 @@ VIEWER lee; OWNER/EDITOR editan. Anti-IDOR igual que Sprint 2.
 
 ## Modelo físico de datos (Sprint 4)
 
-Propuesta automática (determinista) a partir de una definición `READY`: entidades, atributos (PK/FK/índices), relaciones, diagrama Mermaid, edición colaborativa y aprobación bloqueante.
+Propuesta automática a partir de una definición `READY` (Claude si hay key; fallback determinista): entidades, atributos (PK/FK/índices), relaciones, diagrama Mermaid, edición colaborativa y aprobación bloqueante.
 
 ### UI
 

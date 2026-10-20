@@ -1,28 +1,34 @@
 "use client";
 
 import { Show, UserButton } from "@clerk/nextjs";
+import { LayoutDashboard } from "lucide-react";
 import Link from "next/link";
+import { IdeatorLogo } from "./ui/ideator-logo";
+import { PoweredByClaude } from "./ui/powered-by-claude";
 
 export function AppHeader() {
   return (
-    <header className="flex items-center justify-between gap-4 border-b border-zinc-200 bg-white/80 px-6 py-4 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/80">
-      <Link
-        href="/"
-        className="text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-50"
-      >
-        Ideator
-      </Link>
-      <nav className="flex items-center gap-3">
+    <header className="sticky top-0 z-40 flex items-center justify-between gap-4 border-b border-teal-100/80 bg-white/85 px-6 py-3.5 shadow-[0_1px_0_rgba(15,118,110,0.04),0_8px_24px_-18px_rgba(15,118,110,0.2)] backdrop-blur-md">
+      <div className="flex min-w-0 items-center gap-3">
+        <Link
+          href="/"
+          className="ui-focus group flex items-center gap-2.5 transition"
+        >
+          <IdeatorLogo size="md" withWordmark />
+        </Link>
+        <PoweredByClaude className="hidden sm:inline-flex" />
+      </div>
+      <nav className="flex items-center gap-2">
         <Show when="signed-out">
           <Link
             href="/sign-in"
-            className="rounded-lg px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-900"
+            className="ui-focus rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
           >
             Iniciar sesión
           </Link>
           <Link
             href="/sign-up"
-            className="rounded-lg bg-zinc-900 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
+            className="ui-focus rounded-xl bg-teal-600 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-teal-700"
           >
             Crear cuenta
           </Link>
@@ -30,8 +36,9 @@ export function AppHeader() {
         <Show when="signed-in">
           <Link
             href="/dashboard"
-            className="rounded-lg px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-900"
+            className="ui-focus inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
           >
+            <LayoutDashboard className="h-4 w-4" aria-hidden />
             Dashboard
           </Link>
           <UserButton

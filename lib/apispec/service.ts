@@ -9,7 +9,7 @@ import type {
   DataModelDocument,
   DataRelation,
 } from "@/lib/datamodel/schema";
-import { prisma } from "@/lib/db";
+import { prisma, runTransaction } from "@/lib/db";
 import { assertCanEdit, assertCanView } from "@/lib/projects/access";
 import {
   conflict,
@@ -17,6 +17,7 @@ import {
   unprocessable,
   validation,
 } from "@/lib/projects/errors";
+import { generateApiSpecWithClaude, isAiConfigured } from "@/lib/ai";
 import { generateApiSpec } from "./generate";
 import {
   type ApiEndpoint,
@@ -132,13 +133,32 @@ export async function generateOrRegenerateApiSpec(
     );
   }
 
-  const document = generateApiSpec(ctx.dataDocument, ctx.sections);
+  let document: ApiSpecDocument;
+  if (isAiConfigured()) {
+    try {
+      document = await generateApiSpecWithClaude(
+        ctx.sections,
+        ctx.dataDocument,
+      );
+    } catch (err) {
+      console.warn(
+        "[apispec] Claude falló, usando generador determinista:",
+        err instanceof Error ? err.message : err,
+      );
+      document = generateApiSpec(ctx.dataDocument, ctx.sections);
+    }
+  } else {
+    document = generateApiSpec(ctx.dataDocument, ctx.sections);
+  }
   const issues = validateApiSpec(document, ctx.dataDocument);
   if (issues.length > 0) {
     throw validation(issues[0]?.message ?? "API generada inválida");
   }
 
-  const spec = await prisma.$transaction(async (tx) => {
+  // After a long Claude call the pool may be cold — warm before the tx.
+  await prisma.$queryRaw`SELECT 1`;
+
+  const spec = await runTransaction(async (tx) => {
     let saved: ApiSpec;
     if (existing) {
       const updated = await tx.apiSpec.updateMany({
@@ -218,7 +238,7 @@ export async function updateApiSpec(
     throw validation(issues.map((i) => i.message).join(" · "));
   }
 
-  const spec = await prisma.$transaction(async (tx) => {
+  const spec = await runTransaction(async (tx) => {
     const updated = await tx.apiSpec.updateMany({
       where: { id: existing.id, version, status: "DRAFT" },
       data: {
@@ -269,7 +289,7 @@ export async function approveApiSpec(
     );
   }
 
-  const spec = await prisma.$transaction(async (tx) => {
+  const spec = await runTransaction(async (tx) => {
     const updated = await tx.apiSpec.updateMany({
       where: { id: existing.id, version: existing.version, status: "DRAFT" },
       data: {
@@ -313,7 +333,7 @@ export async function reopenApiSpec(
     throw validation("Solo se puede reabrir una especificación aprobada");
   }
 
-  const spec = await prisma.$transaction(async (tx) => {
+  const spec = await runTransaction(async (tx) => {
     const updated = await tx.apiSpec.updateMany({
       where: {
         id: existing.id,

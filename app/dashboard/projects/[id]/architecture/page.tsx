@@ -14,7 +14,7 @@ async function ArchitectureLoader({ params }: PageProps) {
 
 export default function ArchitecturePage({ params }: PageProps) {
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-6 py-12">
+    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col py-0">
       <Suspense
         fallback={
           <div className="h-48 animate-pulse rounded-2xl bg-zinc-200 dark:bg-zinc-800" />

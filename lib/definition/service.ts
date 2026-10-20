@@ -4,11 +4,13 @@ import type {
   User,
 } from "@/generated/prisma/client";
 import { Prisma } from "@/generated/prisma/client";
-import { prisma } from "@/lib/db";
+import { prisma, runTransaction } from "@/lib/db";
 import { assertCanEdit, assertCanView } from "@/lib/projects/access";
+import { generateDefinitionFromIdea, isAiConfigured } from "@/lib/ai";
 import {
   conflict,
   notFound,
+  serviceUnavailable,
   unprocessable,
   validation,
 } from "@/lib/projects/errors";
@@ -45,43 +47,57 @@ async function syncBlockers(
   const byCode = new Map(existing.map((item) => [item.code, item]));
   const keepCodes = new Set(evaluation.blockers.map((b) => b.code));
 
-  for (const blocker of evaluation.blockers) {
-    const current = byCode.get(blocker.code);
-    if (!current) {
-      await tx.blockingQuestion.create({
-        data: {
-          definitionId,
-          code: blocker.code,
-          section: blocker.section,
-          question: blocker.question,
-          reason: blocker.reason,
-          severity: blocker.severity,
-          status: "OPEN",
-        },
-      });
-      continue;
-    }
+  const toCreate = evaluation.blockers.filter((b) => !byCode.has(b.code));
+  const toUpdate = evaluation.blockers.filter((b) => byCode.has(b.code));
+  const toResolve = existing.filter(
+    (item) => !keepCodes.has(item.code) && item.status === "OPEN",
+  );
 
-    await tx.blockingQuestion.update({
-      where: { id: current.id },
-      data: {
+  if (toCreate.length > 0) {
+    await tx.blockingQuestion.createMany({
+      data: toCreate.map((blocker) => ({
+        definitionId,
+        code: blocker.code,
+        section: blocker.section,
         question: blocker.question,
         reason: blocker.reason,
         severity: blocker.severity,
-        section: blocker.section,
-        status: "OPEN",
-        answer: null,
-      },
+        status: "OPEN" as const,
+      })),
     });
   }
 
-  for (const item of existing) {
-    if (!keepCodes.has(item.code) && item.status === "OPEN") {
-      await tx.blockingQuestion.update({
-        where: { id: item.id },
-        data: { status: "RESOLVED", answer: item.answer ?? "(auto-resuelto)" },
-      });
-    }
+  if (toUpdate.length > 0) {
+    await Promise.all(
+      toUpdate.map((blocker) => {
+        const current = byCode.get(blocker.code)!;
+        return tx.blockingQuestion.update({
+          where: { id: current.id },
+          data: {
+            question: blocker.question,
+            reason: blocker.reason,
+            severity: blocker.severity,
+            section: blocker.section,
+            status: "OPEN",
+            answer: null,
+          },
+        });
+      }),
+    );
+  }
+
+  if (toResolve.length > 0) {
+    await Promise.all(
+      toResolve.map((item) =>
+        tx.blockingQuestion.update({
+          where: { id: item.id },
+          data: {
+            status: "RESOLVED",
+            answer: item.answer ?? "(auto-resuelto)",
+          },
+        }),
+      ),
+    );
   }
 }
 
@@ -110,7 +126,7 @@ export async function getOrCreateDefinition(
 
   if (!definition) {
     const evaluation = evaluateDefinition(EMPTY_SECTIONS);
-    definition = await prisma.$transaction(async (tx) => {
+    definition = await runTransaction(async (tx) => {
       const created = await tx.productDefinition.create({
         data: {
           projectId,
@@ -132,6 +148,47 @@ export async function getOrCreateDefinition(
   }
 
   return loadDefinitionPayload(definition);
+}
+
+export async function assistDefinitionWithClaude(
+  user: User,
+  projectId: string,
+  idea: string,
+  version: number,
+): Promise<DefinitionPayload> {
+  await assertCanEdit(projectId, user);
+
+  if (!isAiConfigured()) {
+    throw serviceUnavailable(
+      "ANTHROPIC_API_KEY no configurada. Agrégala en .env.local para usar Claude.",
+    );
+  }
+
+  const trimmed = idea.trim();
+  if (trimmed.length < 20) {
+    throw validation("La idea debe tener al menos 20 caracteres");
+  }
+
+  // Ensure definition row exists before updating
+  const current = await getOrCreateDefinition(user, projectId);
+
+  let sections: DefinitionSections;
+  try {
+    sections = await generateDefinitionFromIdea(trimmed);
+  } catch (err) {
+    throw validation(
+      err instanceof Error
+        ? `Claude no pudo generar la definición: ${err.message}`
+        : "Claude no pudo generar la definición",
+    );
+  }
+
+  return updateDefinition(
+    user,
+    projectId,
+    sections,
+    version || current.definition.version,
+  );
 }
 
 export async function updateDefinition(
@@ -164,7 +221,7 @@ export async function updateDefinition(
       ? "READY"
       : evaluation.suggestedStatus;
 
-  const updated = await prisma.$transaction(async (tx) => {
+  const updated = await runTransaction(async (tx) => {
     const result = await tx.productDefinition.updateMany({
       where: { id: current.id, version },
       data: {
@@ -226,7 +283,7 @@ export async function resolveBlocker(
   const patched = applyBlockerAnswer(sections, blocker.code, trimmed);
   const evaluation = evaluateDefinition(patched);
 
-  const updated = await prisma.$transaction(async (tx) => {
+  const updated = await runTransaction(async (tx) => {
     await tx.blockingQuestion.update({
       where: { id: blocker.id },
       data: {
@@ -297,7 +354,7 @@ export async function markDefinitionReady(
     );
   }
 
-  const updated = await prisma.$transaction(async (tx) => {
+  const updated = await runTransaction(async (tx) => {
     const result = await tx.productDefinition.updateMany({
       where: { id: definition.id, version: definition.version },
       data: {

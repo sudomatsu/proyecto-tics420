@@ -14,7 +14,7 @@ async function DefinitionLoader({ params }: PageProps) {
 
 export default function DefinitionPage({ params }: PageProps) {
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-6 py-12">
+    <main className="flex w-full flex-1 flex-col">
       <Suspense
         fallback={
           <div className="h-48 animate-pulse rounded-2xl bg-zinc-200 dark:bg-zinc-800" />

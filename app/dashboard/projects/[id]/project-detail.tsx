@@ -1,7 +1,21 @@
 "use client";
 
+import {
+  History,
+  Loader2,
+  Save,
+  UserPlus,
+  Users,
+} from "lucide-react";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import {
+  FieldInput,
+  Panel,
+  PrimaryButton,
+  SecondaryButton,
+} from "@/app/components/ui/page-shell";
+import { PipelineProgress } from "@/app/components/ui/pipeline-progress";
 import { alertError, toastError, toastSuccess } from "@/lib/swal";
 
 type Member = {
@@ -122,164 +136,153 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
 
   if (loading) {
     return (
-      <div className="h-48 animate-pulse rounded-2xl bg-zinc-200 dark:bg-zinc-800" />
+      <div className="h-48 animate-pulse rounded-2xl bg-teal-50" />
     );
   }
 
   if (!project) {
     return (
-      <p className="text-sm text-red-600">
+      <p className="text-sm text-red-700">
         {loadError ?? "Proyecto no disponible"}
       </p>
     );
   }
 
   return (
-    <div className="flex flex-col gap-8">
-      <div>
+    <div className="animate-fade-up flex flex-col gap-6">
+      <header className="overflow-hidden rounded-2xl border border-teal-100/80 bg-gradient-to-br from-white via-white to-teal-50/50 px-5 py-6 shadow-[0_8px_28px_-18px_rgba(15,118,110,0.2)] sm:px-6">
         <Link
           href="/dashboard"
-          className="text-sm font-medium text-teal-700 hover:underline dark:text-teal-400"
+          className="ui-focus text-sm font-medium text-teal-700 transition hover:text-teal-800"
         >
           ← Volver al dashboard
         </Link>
-        <h1 className="mt-3 text-3xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-          {project.name}
-        </h1>
-        <p className="mt-1 text-sm text-zinc-500">Versión {project.version}</p>
-        <div className="mt-4 flex flex-wrap gap-3">
-          <Link
-            href={`/dashboard/projects/${projectId}/definition`}
-            className="inline-flex w-fit rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-600"
-          >
-            Definición del producto
-          </Link>
-          <Link
-            href={`/dashboard/projects/${projectId}/datamodel`}
-            className="inline-flex w-fit rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900"
-          >
-            Modelo de datos
-          </Link>
-          <Link
-            href={`/dashboard/projects/${projectId}/apispec`}
-            className="inline-flex w-fit rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900"
-          >
-            Especificación API
-          </Link>
-          <Link
-            href={`/dashboard/projects/${projectId}/frontend`}
-            className="inline-flex w-fit rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900"
-          >
-            Frontend
-          </Link>
-          <Link
-            href={`/dashboard/projects/${projectId}/architecture`}
-            className="inline-flex w-fit rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900"
-          >
-            Arquitectura
-          </Link>
-          <Link
-            href={`/dashboard/projects/${projectId}/consistency`}
-            className="inline-flex w-fit rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900"
-          >
-            Consistencia
-          </Link>
-          <Link
-            href={`/dashboard/projects/${projectId}/export`}
-            className="inline-flex w-fit rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900"
-          >
-            Revisión y export
-          </Link>
+        <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="font-display text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">
+              {project.name}
+            </h1>
+            <p className="mt-1.5 text-sm text-slate-600">
+              Versión {project.version} · Avanza las etapas en orden hasta el
+              export
+            </p>
+          </div>
+          <span className="rounded-xl bg-teal-100 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-teal-800">
+            v{project.version}
+          </span>
         </div>
+      </header>
+
+      <PipelineProgress projectId={projectId} />
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Panel title="Editar nombre" icon={Save}>
+          <form onSubmit={onSave} className="flex flex-wrap gap-3">
+            <FieldInput
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              disabled={saving}
+              className="min-w-[180px] flex-1"
+              required
+            />
+            <PrimaryButton
+              type="submit"
+              disabled={saving || !name.trim()}
+            >
+              {saving ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Guardando…
+                </>
+              ) : (
+                <>
+                  <Save className="h-4 w-4" />
+                  Guardar
+                </>
+              )}
+            </PrimaryButton>
+          </form>
+        </Panel>
+
+        <Panel
+          title="Invitar participante"
+          description="Solo OWNER puede invitar."
+          icon={UserPlus}
+        >
+          <form onSubmit={onInvite} className="flex flex-wrap gap-3">
+            <FieldInput
+              type="email"
+              value={inviteEmail}
+              onChange={(event) => setInviteEmail(event.target.value)}
+              placeholder="correo@ejemplo.com"
+              disabled={inviting}
+              className="min-w-[180px] flex-1"
+              required
+            />
+            <select
+              value={inviteRole}
+              disabled={inviting}
+              onChange={(event) =>
+                setInviteRole(event.target.value as "EDITOR" | "VIEWER")
+              }
+              className="ui-focus rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 disabled:opacity-60"
+            >
+              <option value="EDITOR">EDITOR</option>
+              <option value="VIEWER">VIEWER</option>
+            </select>
+            <SecondaryButton
+              type="submit"
+              disabled={inviting || !inviteEmail.trim()}
+            >
+              {inviting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Invitando…
+                </>
+              ) : (
+                "Invitar"
+              )}
+            </SecondaryButton>
+          </form>
+        </Panel>
       </div>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Editar nombre</h2>
-        <form onSubmit={onSave} className="flex flex-wrap gap-3">
-          <input
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            disabled={saving}
-            className="min-w-[220px] flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950"
-            required
-          />
-          <button
-            type="submit"
-            disabled={saving || !name.trim()}
-            className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-600 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {saving ? "Guardando…" : "Guardar"}
-          </button>
-        </form>
-      </section>
-
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Invitar participante</h2>
-        <form onSubmit={onInvite} className="flex flex-wrap gap-3">
-          <input
-            type="email"
-            value={inviteEmail}
-            onChange={(event) => setInviteEmail(event.target.value)}
-            placeholder="correo@ejemplo.com"
-            disabled={inviting}
-            className="min-w-[220px] flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950"
-            required
-          />
-          <select
-            value={inviteRole}
-            disabled={inviting}
-            onChange={(event) =>
-              setInviteRole(event.target.value as "EDITOR" | "VIEWER")
-            }
-            className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950"
-          >
-            <option value="EDITOR">EDITOR</option>
-            <option value="VIEWER">VIEWER</option>
-          </select>
-          <button
-            type="submit"
-            disabled={inviting || !inviteEmail.trim()}
-            className="rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:hover:bg-zinc-900"
-          >
-            {inviting ? "Invitando…" : "Invitar"}
-          </button>
-        </form>
-      </section>
-
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Miembros</h2>
-        <ul className="flex flex-col gap-2">
+      <Panel title="Miembros" icon={Users}>
+        <ul className="divide-y divide-slate-200">
           {project.members.map((member) => (
             <li
               key={member.id}
-              className="flex justify-between border-b border-zinc-200 py-2 text-sm dark:border-zinc-800"
+              className="flex justify-between gap-3 py-2.5 text-sm"
             >
-              <span>{member.user.email}</span>
-              <span className="text-zinc-500">{member.role}</span>
+              <span className="text-slate-900">{member.user.email}</span>
+              <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
+                {member.role}
+              </span>
             </li>
           ))}
         </ul>
-      </section>
+      </Panel>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Auditoría</h2>
-        <ul className="flex flex-col gap-2">
-          {audit.map((event) => (
-            <li
-              key={event.id}
-              className="border-b border-zinc-200 py-2 text-sm dark:border-zinc-800"
-            >
-              <p className="font-medium text-zinc-900 dark:text-zinc-50">
-                {event.summary}
-              </p>
-              <p className="text-xs text-zinc-500">
-                {event.actor.email} · {event.action} ·{" "}
-                {new Date(event.createdAt).toLocaleString()}
-              </p>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <Panel title="Auditoría" description="Trazabilidad reciente." icon={History}>
+        {audit.length === 0 ? (
+          <p className="text-sm text-slate-500">Sin eventos aún.</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {audit.map((event) => (
+              <li
+                key={event.id}
+                className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+              >
+                <p className="font-medium text-slate-900">{event.summary}</p>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {event.actor.email} · {event.action} ·{" "}
+                  {new Date(event.createdAt).toLocaleString()}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
     </div>
   );
 }

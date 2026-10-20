@@ -1,7 +1,7 @@
 import type { DataModel, User } from "@/generated/prisma/client";
 import { Prisma } from "@/generated/prisma/client";
 import { normalizeSections, type DefinitionSections } from "@/lib/definition/schema";
-import { prisma } from "@/lib/db";
+import { prisma, runTransaction } from "@/lib/db";
 import { assertCanEdit, assertCanView } from "@/lib/projects/access";
 import {
   conflict,
@@ -9,6 +9,10 @@ import {
   unprocessable,
   validation,
 } from "@/lib/projects/errors";
+import {
+  generateDataModelWithClaude,
+  isAiConfigured,
+} from "@/lib/ai";
 import { generateDataModel } from "./generate";
 import { toMermaidEr } from "./mermaid";
 import {
@@ -112,13 +116,26 @@ export async function generateOrRegenerateDataModel(
     );
   }
 
-  const document = generateDataModel(ctx.sections);
+  let document: DataModelDocument;
+  if (isAiConfigured()) {
+    try {
+      document = await generateDataModelWithClaude(ctx.sections);
+    } catch (err) {
+      console.warn(
+        "[datamodel] Claude falló, usando generador determinista:",
+        err instanceof Error ? err.message : err,
+      );
+      document = generateDataModel(ctx.sections);
+    }
+  } else {
+    document = generateDataModel(ctx.sections);
+  }
   const issues = validateDataModel(document);
   if (issues.length > 0) {
     throw validation(issues[0]?.message ?? "Modelo generado inválido");
   }
 
-  const model = await prisma.$transaction(async (tx) => {
+  const model = await runTransaction(async (tx) => {
     let saved: DataModel;
     if (existing) {
       const updated = await tx.dataModel.updateMany({
@@ -203,7 +220,7 @@ export async function updateDataModel(
     throw validation(issues.map((i) => i.message).join(" · "));
   }
 
-  const model = await prisma.$transaction(async (tx) => {
+  const model = await runTransaction(async (tx) => {
     const updated = await tx.dataModel.updateMany({
       where: { id: existing.id, version, status: "DRAFT" },
       data: {
@@ -255,7 +272,7 @@ export async function approveDataModel(
     );
   }
 
-  const model = await prisma.$transaction(async (tx) => {
+  const model = await runTransaction(async (tx) => {
     const updated = await tx.dataModel.updateMany({
       where: { id: existing.id, version: existing.version, status: "DRAFT" },
       data: {
@@ -299,7 +316,7 @@ export async function reopenDataModel(
     throw validation("Solo se puede reabrir un modelo aprobado");
   }
 
-  const model = await prisma.$transaction(async (tx) => {
+  const model = await runTransaction(async (tx) => {
     const updated = await tx.dataModel.updateMany({
       where: {
         id: existing.id,

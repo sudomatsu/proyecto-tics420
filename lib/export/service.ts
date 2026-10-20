@@ -30,7 +30,7 @@ import type {
   UiNavigation,
   UiScreen,
 } from "@/lib/frontend/schema";
-import { prisma } from "@/lib/db";
+import { prisma, runTransaction } from "@/lib/db";
 import { assertCanEdit, assertCanView } from "@/lib/projects/access";
 import { notFound, unprocessable } from "@/lib/projects/errors";
 import { evaluateExportGate, type ExportGateResult } from "./gate";
@@ -341,7 +341,7 @@ export async function generateExportArtifacts(
     architecture: parseArchitecture(bundle.architectureSpec),
   });
 
-  await prisma.$transaction(async (tx) => {
+  await runTransaction(async (tx) => {
     const existing = bundle.exportArtifact;
     let saved: ExportArtifact;
     if (existing) {

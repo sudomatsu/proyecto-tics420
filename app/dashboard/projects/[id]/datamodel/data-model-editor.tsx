@@ -1,7 +1,10 @@
 "use client";
 
+import { Database } from "lucide-react";
+import { AiBadge, useAiStatus } from "@/app/components/ui/ai-badge";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { StageHeader } from "@/app/components/ui/stage-header";
 import {
   SQL_TYPES,
   type Cardinality,
@@ -10,7 +13,7 @@ import {
   type DataRelation,
   type SqlType,
 } from "@/lib/datamodel/schema";
-import { alertError, toastError, toastSuccess } from "@/lib/swal";
+import { alertError, toastError, toastSuccess, withLoading } from "@/lib/swal";
 
 type Payload = {
   dataModel: {
@@ -24,14 +27,9 @@ type Payload = {
   definitionStatus: string | null;
 };
 
-function statusBadge(status: string) {
-  if (status === "APPROVED") {
-    return "bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-200";
-  }
-  return "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200";
-}
 
 export function DataModelEditor({ projectId }: { projectId: string }) {
+  const { configured: aiConfigured } = useAiStatus();
   const [payload, setPayload] = useState<Payload | null>(null);
   const [draft, setDraft] = useState<DataModelDocument | null>(null);
   const [loading, setLoading] = useState(true);
@@ -106,16 +104,28 @@ export function DataModelEditor({ projectId }: { projectId: string }) {
     if (generating) return;
     setGenerating(true);
     try {
-      const res = await fetch(`/api/projects/${projectId}/datamodel/generate`, {
-        method: "POST",
-      });
-      const body = await res.json();
-      if (!res.ok) {
-        await toastError(body.error ?? "No se pudo generar");
-        return;
-      }
-      applyPayload(body as Payload);
+      await withLoading(
+        {
+          title: "Generando modelo de datos",
+          text: "Claude propone entidades y relaciones. Puede tardar 15–40s.",
+        },
+        async () => {
+          const res = await fetch(
+            `/api/projects/${projectId}/datamodel/generate`,
+            { method: "POST" },
+          );
+          const body = await res.json();
+          if (!res.ok) {
+            throw new Error(body.error ?? "No se pudo generar");
+          }
+          applyPayload(body as Payload);
+        },
+      );
       await toastSuccess("Modelo generado");
+    } catch (err) {
+      await toastError(
+        err instanceof Error ? err.message : "No se pudo generar",
+      );
     } finally {
       setGenerating(false);
     }
@@ -201,7 +211,7 @@ export function DataModelEditor({ projectId }: { projectId: string }) {
 
   if (loading) {
     return (
-      <div className="h-48 animate-pulse rounded-2xl bg-zinc-200 dark:bg-zinc-800" />
+      <div className="h-48 animate-pulse rounded-2xl bg-zinc-200" />
     );
   }
 
@@ -214,36 +224,22 @@ export function DataModelEditor({ projectId }: { projectId: string }) {
   }
 
   return (
-    <div className="flex flex-col gap-8">
-      <div>
-        <Link
-          href={`/dashboard/projects/${projectId}`}
-          className="text-sm font-medium text-teal-700 hover:underline dark:text-teal-400"
-        >
-          ← Volver al proyecto
-        </Link>
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <h1 className="text-3xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-            Modelo de datos
-          </h1>
-          {payload.dataModel && (
-            <span
-              className={`rounded-full px-3 py-1 text-xs font-semibold ${statusBadge(payload.dataModel.status)}`}
-            >
-              {payload.dataModel.status}
-            </span>
-          )}
-        </div>
-        <p className="mt-2 text-sm text-zinc-500">
-          Propuesta física coherente con la definición funcional.
-          {payload.dataModel
+    <div className="flex flex-col gap-6">
+      <StageHeader
+        projectId={projectId}
+        title="Modelo de datos"
+        description={`Propuesta física coherente con la definición funcional.${
+          payload.dataModel
             ? ` Versión ${payload.dataModel.version}.`
-            : " Aún no hay modelo."}
-        </p>
-      </div>
+            : " Aún no hay modelo."
+        }`}
+        status={payload.dataModel?.status}
+        icon={Database}
+        actions={<AiBadge />}
+      />
 
       {!payload.definitionReady && (
-        <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
+        <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           La definición debe estar{" "}
           <strong>READY</strong> (estado actual:{" "}
           {payload.definitionStatus ?? "sin definición"}).{" "}
@@ -267,16 +263,14 @@ export function DataModelEditor({ projectId }: { projectId: string }) {
         >
           {generating
             ? "Generando…"
-            : payload.dataModel
-              ? "Regenerar propuesta"
-              : "Generar propuesta"}
+            : `${payload.dataModel ? "Regenerar propuesta" : "Generar propuesta"}${aiConfigured ? " · Claude" : ""}`}
         </button>
         {payload.dataModel && !locked && (
           <button
             type="button"
             disabled={approving}
             onClick={() => void onApprove()}
-            className="rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-700 dark:hover:bg-zinc-900"
+            className="rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 disabled:opacity-60"
           >
             {approving ? "Aprobando…" : "Aprobar modelo"}
           </button>
@@ -286,7 +280,7 @@ export function DataModelEditor({ projectId }: { projectId: string }) {
             type="button"
             disabled={reopening}
             onClick={() => void onReopen()}
-            className="rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-700 dark:hover:bg-zinc-900"
+            className="rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 disabled:opacity-60"
           >
             {reopening ? "Reabriendo…" : "Reabrir para editar"}
           </button>
@@ -294,7 +288,7 @@ export function DataModelEditor({ projectId }: { projectId: string }) {
         {locked && (
           <Link
             href={`/dashboard/projects/${projectId}/apispec`}
-            className="rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900"
+            className="rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100"
           >
             Ir a especificación API
           </Link>
@@ -312,7 +306,7 @@ export function DataModelEditor({ projectId }: { projectId: string }) {
               onChange={(event) =>
                 setDraft({ ...draft, explanation: event.target.value })
               }
-              className="rounded-xl border border-zinc-300 bg-white px-3 py-2 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950"
+              className="rounded-xl border border-zinc-300 bg-white px-3 py-2 disabled:opacity-60"
             />
           </label>
 
@@ -320,7 +314,7 @@ export function DataModelEditor({ projectId }: { projectId: string }) {
             <h2 className="text-lg font-semibold">Diagrama ER</h2>
             <div
               ref={diagramRef}
-              className="overflow-x-auto rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950"
+              className="overflow-x-auto rounded-xl border border-zinc-200 bg-white p-4"
             />
           </section>
 
@@ -329,7 +323,7 @@ export function DataModelEditor({ projectId }: { projectId: string }) {
             {draft.entities.map((entity, entityIndex) => (
               <div
                 key={entity.id}
-                className="flex flex-col gap-3 border-b border-zinc-200 pb-4 dark:border-zinc-800"
+                className="flex flex-col gap-3 border-b border-zinc-200 pb-4"
               >
                 <div className="grid gap-3 md:grid-cols-2">
                   <label className="flex flex-col gap-1 text-sm">
@@ -343,7 +337,7 @@ export function DataModelEditor({ projectId }: { projectId: string }) {
                           name: event.target.value,
                         })
                       }
-                      className="rounded-xl border border-zinc-300 bg-white px-3 py-2 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950"
+                      className="rounded-xl border border-zinc-300 bg-white px-3 py-2 disabled:opacity-60"
                     />
                   </label>
                   <label className="flex flex-col gap-1 text-sm md:col-span-2">
@@ -358,7 +352,7 @@ export function DataModelEditor({ projectId }: { projectId: string }) {
                           justification: event.target.value,
                         })
                       }
-                      className="rounded-xl border border-zinc-300 bg-white px-3 py-2 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950"
+                      className="rounded-xl border border-zinc-300 bg-white px-3 py-2 disabled:opacity-60"
                     />
                   </label>
                 </div>
@@ -395,7 +389,7 @@ export function DataModelEditor({ projectId }: { projectId: string }) {
                                   attributes,
                                 });
                               }}
-                              className="w-28 rounded border border-zinc-300 bg-white px-1 py-1 dark:border-zinc-700 dark:bg-zinc-950"
+                              className="w-28 rounded border border-zinc-300 bg-white px-1 py-1"
                             />
                           </td>
                           <td className="py-1 pr-2">
@@ -413,7 +407,7 @@ export function DataModelEditor({ projectId }: { projectId: string }) {
                                   attributes,
                                 });
                               }}
-                              className="rounded border border-zinc-300 bg-white px-1 py-1 dark:border-zinc-700 dark:bg-zinc-950"
+                              className="rounded border border-zinc-300 bg-white px-1 py-1"
                             >
                               {SQL_TYPES.map((type) => (
                                 <option key={type} value={type}>
@@ -465,7 +459,7 @@ export function DataModelEditor({ projectId }: { projectId: string }) {
                                   attributes,
                                 });
                               }}
-                              className="w-24 rounded border border-zinc-300 bg-white px-1 py-1 dark:border-zinc-700 dark:bg-zinc-950"
+                              className="w-24 rounded border border-zinc-300 bg-white px-1 py-1"
                             />
                           </td>
                           <td className="py-1">
@@ -483,7 +477,7 @@ export function DataModelEditor({ projectId }: { projectId: string }) {
                                   attributes,
                                 });
                               }}
-                              className="w-16 rounded border border-zinc-300 bg-white px-1 py-1 dark:border-zinc-700 dark:bg-zinc-950"
+                              className="w-16 rounded border border-zinc-300 bg-white px-1 py-1"
                             />
                           </td>
                         </tr>
@@ -500,7 +494,7 @@ export function DataModelEditor({ projectId }: { projectId: string }) {
             {draft.relations.map((rel, index) => (
               <div
                 key={rel.id}
-                className="grid gap-2 border-b border-zinc-200 pb-3 md:grid-cols-4 dark:border-zinc-800"
+                className="grid gap-2 border-b border-zinc-200 pb-3 md:grid-cols-4"
               >
                 <label className="flex flex-col gap-1 text-sm">
                   <span className="font-medium">Desde</span>
@@ -513,7 +507,7 @@ export function DataModelEditor({ projectId }: { projectId: string }) {
                         fromEntityId: event.target.value,
                       })
                     }
-                    className="rounded-xl border border-zinc-300 bg-white px-2 py-2 dark:border-zinc-700 dark:bg-zinc-950"
+                    className="rounded-xl border border-zinc-300 bg-white px-2 py-2"
                   >
                     {draft.entities.map((entity) => (
                       <option key={entity.id} value={entity.id}>
@@ -533,7 +527,7 @@ export function DataModelEditor({ projectId }: { projectId: string }) {
                         toEntityId: event.target.value,
                       })
                     }
-                    className="rounded-xl border border-zinc-300 bg-white px-2 py-2 dark:border-zinc-700 dark:bg-zinc-950"
+                    className="rounded-xl border border-zinc-300 bg-white px-2 py-2"
                   >
                     {draft.entities.map((entity) => (
                       <option key={entity.id} value={entity.id}>
@@ -553,7 +547,7 @@ export function DataModelEditor({ projectId }: { projectId: string }) {
                         cardinality: event.target.value as Cardinality,
                       })
                     }
-                    className="rounded-xl border border-zinc-300 bg-white px-2 py-2 dark:border-zinc-700 dark:bg-zinc-950"
+                    className="rounded-xl border border-zinc-300 bg-white px-2 py-2"
                   >
                     <option value="1:1">1:1</option>
                     <option value="1:N">1:N</option>
@@ -571,7 +565,7 @@ export function DataModelEditor({ projectId }: { projectId: string }) {
                         label: event.target.value,
                       })
                     }
-                    className="rounded-xl border border-zinc-300 bg-white px-2 py-2 dark:border-zinc-700 dark:bg-zinc-950"
+                    className="rounded-xl border border-zinc-300 bg-white px-2 py-2"
                   />
                 </label>
               </div>

@@ -8,34 +8,75 @@ import {
   type ApiSpecDocument,
 } from "./schema";
 
+function errorBody(code: string, message: string) {
+  return `{\n  "error": "${message}",\n  "code": "${code}"\n}`;
+}
+
 function authResponses(requiresProjectAccess: boolean): ApiResponse[] {
   const list: ApiResponse[] = [
     {
       status: 401,
       description: "Sin identidad válida (no autenticado)",
-      bodySchema: '{ "error": string, "code": "UNAUTHORIZED" }',
+      bodySchema: errorBody("UNAUTHORIZED", "No autenticado"),
     },
   ];
   if (requiresProjectAccess) {
     list.push({
       status: 403,
       description: "Autenticado sin permiso sobre el recurso/proyecto",
-      bodySchema: '{ "error": string, "code": "FORBIDDEN" }',
+      bodySchema: errorBody("FORBIDDEN", "Sin permiso sobre el recurso"),
     });
   }
   list.push({
     status: 500,
     description: "Error interno del servidor",
-    bodySchema: '{ "error": string, "code": "INTERNAL" }',
+    bodySchema: errorBody("INTERNAL", "Error interno del servidor"),
   });
   return list;
 }
 
-function entitySchemaHint(entity: DataEntity) {
-  const fields = entity.attributes
-    .map((a) => `${a.name}: ${a.type}${a.required ? "" : "?"}`)
-    .join("; ");
-  return `{ ${fields} }`;
+function sampleForType(type: string, name: string): string {
+  const lower = name.toLowerCase();
+  if (type === "uuid") return `"550e8400-e29b-41d4-a716-446655440000"`;
+  if (type === "boolean") return "true";
+  if (type === "int" || type === "bigint") {
+    return lower === "version" || lower.endsWith("_version") ? "1" : "42";
+  }
+  if (type === "numeric") return "19.99";
+  if (type === "timestamptz" || type === "date") {
+    return `"2026-03-15T14:30:00.000Z"`;
+  }
+  if (type === "jsonb") return `{ "key": "value" }`;
+  if (lower.includes("email")) return `"user@example.com"`;
+  if (lower.includes("name") || lower.includes("title")) {
+    return `"Ejemplo ${name}"`;
+  }
+  if (lower.includes("url") || lower.includes("href")) {
+    return `"https://example.com"`;
+  }
+  if (type === "text" || type === "varchar") return `"ejemplo_${name}"`;
+  return `"ejemplo_${name}"`;
+}
+
+/** Concrete JSON example for docs / UI */
+function entityExample(entity: DataEntity, options?: { omitPk?: boolean }) {
+  const attrs = entity.attributes.filter((a) => {
+    if (options?.omitPk && a.isPk) return false;
+    if (a.name === "created_at" || a.name === "updated_at") return false;
+    return true;
+  });
+  const lines = attrs.map(
+    (a) => `  "${a.name}": ${sampleForType(a.type, a.name)}`,
+  );
+  return `{\n${lines.join(",\n")}\n}`;
+}
+
+function listExample(entity: DataEntity) {
+  const item = entityExample(entity)
+    .split("\n")
+    .map((line, i) => (i === 0 ? line : `    ${line}`))
+    .join("\n");
+  return `{\n  "items": [\n    ${item}\n  ],\n  "total": 1\n}`;
 }
 
 function bodyFields(entity: DataEntity) {
@@ -110,12 +151,12 @@ function crudForEntity(
       {
         status: 200,
         description: "Listado paginado",
-        bodySchema: `{ "items": ${entitySchemaHint(entity)}[], "total": number }`,
+        bodySchema: listExample(entity),
       },
       {
         status: 400,
         description: "Query inválida",
-        bodySchema: '{ "error": string, "code": "VALIDATION" }',
+        bodySchema: errorBody("VALIDATION", "Query inválida"),
       },
       ...authResponses(projectAccess),
     ],
@@ -151,12 +192,12 @@ function crudForEntity(
       {
         status: 200,
         description: "Recurso encontrado",
-        bodySchema: entitySchemaHint(entity),
+        bodySchema: entityExample(entity),
       },
       {
         status: 404,
         description: "Recurso no existe",
-        bodySchema: '{ "error": string, "code": "NOT_FOUND" }',
+        bodySchema: errorBody("NOT_FOUND", "Recurso no encontrado"),
       },
       ...authResponses(projectAccess),
     ],
@@ -182,22 +223,22 @@ function crudForEntity(
       },
       ...bodyFields(entity),
     ],
-    requestBody: entitySchemaHint(entity),
+    requestBody: entityExample(entity, { omitPk: true }),
     responses: [
       {
         status: 201,
         description: "Creado",
-        bodySchema: entitySchemaHint(entity),
+        bodySchema: entityExample(entity),
       },
       {
         status: 400,
         description: "Body inválido",
-        bodySchema: '{ "error": string, "code": "VALIDATION" }',
+        bodySchema: errorBody("VALIDATION", "Body inválido"),
       },
       {
         status: 422,
         description: "Validación de negocio fallida",
-        bodySchema: '{ "error": string, "code": "UNPROCESSABLE" }',
+        bodySchema: errorBody("UNPROCESSABLE", "Validación de negocio fallida"),
       },
       ...authResponses(projectAccess),
     ],
@@ -237,27 +278,30 @@ function crudForEntity(
       },
       ...bodyFields(entity).map((p) => ({ ...p, required: false })),
     ],
-    requestBody: `Partial<${entitySchemaHint(entity)}> & { version: number }`,
+    requestBody: `{\n  "version": 1,\n${entityExample(entity, { omitPk: true })
+      .split("\n")
+      .slice(1, -1)
+      .join("\n")}\n}`,
     responses: [
       {
         status: 200,
         description: "Actualizado",
-        bodySchema: entitySchemaHint(entity),
+        bodySchema: entityExample(entity),
       },
       {
         status: 404,
         description: "Recurso no existe",
-        bodySchema: '{ "error": string, "code": "NOT_FOUND" }',
+        bodySchema: errorBody("NOT_FOUND", "Recurso no encontrado"),
       },
       {
         status: 409,
         description: "Conflicto de versión",
-        bodySchema: '{ "error": string, "code": "CONFLICT" }',
+        bodySchema: errorBody("CONFLICT", "La versión no coincide"),
       },
       {
         status: 422,
         description: "Validación de negocio fallida",
-        bodySchema: '{ "error": string, "code": "UNPROCESSABLE" }',
+        bodySchema: errorBody("UNPROCESSABLE", "Validación de negocio fallida"),
       },
       ...authResponses(projectAccess),
     ],
@@ -300,7 +344,7 @@ function crudForEntity(
         {
           status: 404,
           description: "Recurso no existe",
-          bodySchema: '{ "error": string, "code": "NOT_FOUND" }',
+          bodySchema: errorBody("NOT_FOUND", "Recurso no encontrado"),
         },
         ...authResponses(projectAccess),
       ],
@@ -337,12 +381,12 @@ export function generateApiSpec(
       {
         status: 200,
         description: "Servicio disponible",
-        bodySchema: '{ "ok": true }',
+        bodySchema: '{\n  "ok": true,\n  "service": "ideator",\n  "ts": "2026-03-15T14:30:00.000Z"\n}',
       },
       {
         status: 500,
         description: "Error interno",
-        bodySchema: '{ "error": string, "code": "INTERNAL" }',
+        bodySchema: errorBody("INTERNAL", "Error interno del servidor"),
       },
     ],
   });

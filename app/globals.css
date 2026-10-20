@@ -1,26 +1,309 @@
 @import "tailwindcss";
 
+/* Light mode fijo: dark: solo si existe clase .dark (no por prefers-color-scheme). */
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
+  color-scheme: light;
+  --background: #f3f8f7;
+  --foreground: #102220;
+  --surface: #ffffff;
+  --surface-muted: #e7f2f0;
+  --border: #cfe0dc;
+  --border-strong: #a8c4be;
+  --accent: #0d9488;
+  --accent-hover: #0f766e;
+  --accent-soft: #ccfbf1;
+  --accent-ink: #115e59;
+  --muted: #4a6561;
+  --danger: #b91c1c;
+  --danger-soft: #fee2e2;
+  --warning: #b45309;
+  --warning-soft: #ffedd5;
+  --success: #047857;
+  --success-soft: #d1fae5;
+  --shadow-sm: 0 1px 2px rgba(16, 34, 32, 0.06);
+  --shadow-md: 0 10px 28px rgba(16, 34, 32, 0.09);
+  --ring: rgba(13, 148, 136, 0.35);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-muted: var(--muted);
+  --font-sans: var(--font-plus-jakarta);
+  --font-display: var(--font-fraunces);
+  --font-mono: var(--font-ibm-plex-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #09090b;
-    --foreground: #f4f4f5;
-  }
+/* Light mode fijo: evita texto claro sobre fondo claro del SO en dark. */
+html {
+  color-scheme: light;
+  height: 100%;
+  background-color: var(--background);
 }
 
 body {
-  background: var(--background);
+  /* Color sólido de base (sin banda horizontal al scrollear). */
+  background-color: var(--background);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 10% 0%, rgba(13, 148, 136, 0.1), transparent 55%),
+    radial-gradient(ellipse 60% 40% at 100% 0%, rgba(56, 189, 248, 0.08), transparent 50%);
+  background-repeat: no-repeat;
+  background-attachment: fixed;
   color: var(--foreground);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-family: var(--font-plus-jakarta), system-ui, sans-serif;
+  min-height: 100dvh;
+}
+
+/* Inputs siempre legibles en light mode (evita fondo negro del SO). */
+input,
+textarea,
+select {
+  color-scheme: light;
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #94a3b8;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes draw-line {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes step-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes slide-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes hero-rise {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+@keyframes float-a {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-6deg);
+  }
+  50% {
+    transform: translateY(-10px) rotate(-4deg);
+  }
+}
+
+@keyframes float-b {
+  0%,
+  100% {
+    transform: translateY(0) rotate(3deg);
+  }
+  50% {
+    transform: translateY(12px) rotate(1.5deg);
+  }
+}
+
+@keyframes mesh-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-2%, 3%, 0) scale(1.04);
+  }
+}
+
+@keyframes hero-bg-shift {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+@keyframes draw-arc {
+  from {
+    stroke-dashoffset: 280;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.home-hero-bg {
+  background:
+    radial-gradient(ellipse 90% 70% at 0% 0%, rgba(13, 148, 136, 0.16), transparent 55%),
+    radial-gradient(ellipse 70% 50% at 100% 10%, rgba(6, 182, 212, 0.12), transparent 50%),
+    radial-gradient(ellipse 50% 40% at 60% 100%, rgba(15, 118, 110, 0.08), transparent 55%),
+    #f3f8f7;
+  animation: hero-bg-shift 10s ease-in-out infinite;
+}
+
+.home-hero-mesh {
+  background:
+    radial-gradient(circle at 20% 30%, rgba(45, 212, 191, 0.45), transparent 35%),
+    radial-gradient(circle at 75% 60%, rgba(34, 211, 238, 0.35), transparent 40%),
+    radial-gradient(circle at 50% 90%, rgba(13, 148, 136, 0.4), transparent 45%);
+  animation: mesh-drift 14s ease-in-out infinite;
+}
+
+.home-float-a {
+  animation: float-a 7s ease-in-out infinite;
+}
+
+.home-float-b {
+  animation: float-b 8.5s ease-in-out infinite;
+}
+
+.home-draw-arc path {
+  stroke-dasharray: 280;
+  animation: draw-arc 2.2s ease-out 0.4s both;
+}
+
+.home-pipeline-line {
+  transform-origin: left center;
+  animation: draw-line 1s ease-out 0.3s both;
+}
+
+.animate-hero-rise {
+  animation: hero-rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-slide-in-right {
+  animation: slide-in-right 0.28s ease-out both;
+}
+
+.animate-slide-in-left {
+  animation: slide-in-left 0.28s ease-out both;
+}
+
+.animate-fade-up {
+  animation: fade-up 0.5s ease-out both;
+}
+
+.animate-fade-in {
+  animation: fade-in 0.4s ease-out both;
+}
+
+.animate-stagger > * {
+  animation: step-pop 0.45s ease-out both;
+}
+
+.animate-stagger > *:nth-child(1) {
+  animation-delay: 0.04s;
+}
+.animate-stagger > *:nth-child(2) {
+  animation-delay: 0.1s;
+}
+.animate-stagger > *:nth-child(3) {
+  animation-delay: 0.16s;
+}
+.animate-stagger > *:nth-child(4) {
+  animation-delay: 0.22s;
+}
+.animate-stagger > *:nth-child(5) {
+  animation-delay: 0.28s;
+}
+.animate-stagger > *:nth-child(6) {
+  animation-delay: 0.34s;
+}
+.animate-stagger > *:nth-child(7) {
+  animation-delay: 0.4s;
+}
+
+.font-display {
+  font-family: var(--font-fraunces), Georgia, serif;
+}
+
+.ui-focus {
+  outline: none;
+}
+
+.ui-focus:focus-visible {
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up,
+  .animate-fade-in,
+  .animate-slide-in-right,
+  .animate-slide-in-left,
+  .animate-hero-rise,
+  .animate-stagger > *,
+  .home-float-a,
+  .home-float-b,
+  .home-hero-mesh,
+  .home-hero-bg,
+  .home-draw-arc path,
+  .home-pipeline-line {
+    animation: none;
+  }
 }

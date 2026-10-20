@@ -8,11 +8,14 @@ import {
 } from "@/lib/consistency/schema";
 import { generateDataModel } from "@/lib/datamodel/generate";
 import { evaluateDefinition } from "@/lib/definition/evaluate";
-import { EMPTY_SECTIONS } from "@/lib/definition/schema";
+import {
+  EMPTY_SECTIONS,
+  type DefinitionSections,
+} from "@/lib/definition/schema";
 import { generateFrontendSpec } from "@/lib/frontend/generate";
 import { canEditRole } from "@/lib/projects/roles";
 
-const sections = {
+const sections: DefinitionSections = {
   ...EMPTY_SECTIONS,
   problema: "Ideas vagas sin estructura",
   contexto: "Equipos de producto",
@@ -23,7 +26,7 @@ const sections = {
   mvpIncluye: ["Wizard", "Export", "Colaboración"],
   mvpExcluye: [],
   recorridoPrincipal: "Definir, validar y exportar",
-  esMultiUsuario: "si" as const,
+  esMultiUsuario: "si",
   requisitosFuncionales: ["Guardar definición", "Invitar miembros"],
   seguridad: ["Auth", "RBAC por proyecto"],
   casosBorde: {
@@ -36,7 +39,7 @@ const sections = {
   },
 };
 
-function buildPipeline(overrides: Partial<typeof sections> = {}) {
+function buildPipeline(overrides: Partial<DefinitionSections> = {}) {
   const secs = { ...sections, ...overrides };
   const dataModel = generateDataModel(secs);
   const apiSpec = generateApiSpec(dataModel, secs);

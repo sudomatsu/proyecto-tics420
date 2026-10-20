@@ -1,9 +1,21 @@
 "use client";
 
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  FileDown,
+  Loader2,
+  RefreshCw,
+  ShieldCheck,
+} from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { Panel, PrimaryButton } from "@/app/components/ui/page-shell";
+import { StageHeader } from "@/app/components/ui/stage-header";
+import { StatusBadge } from "@/app/components/ui/status-badge";
 import type { ExportReviewPayload } from "@/lib/export/service";
-import { alertError, toastError, toastSuccess } from "@/lib/swal";
+import { alertError, toastError, toastSuccess, withLoading } from "@/lib/swal";
 
 export function ExportReview({ projectId }: { projectId: string }) {
   const [payload, setPayload] = useState<ExportReviewPayload | null>(null);
@@ -39,16 +51,28 @@ export function ExportReview({ projectId }: { projectId: string }) {
     if (generating) return;
     setGenerating(true);
     try {
-      const res = await fetch(`/api/projects/${projectId}/export/generate`, {
-        method: "POST",
-      });
-      const body = await res.json();
-      if (!res.ok) {
-        await toastError(body.error ?? "No se pudo generar");
-        return;
-      }
-      setPayload(body as ExportReviewPayload);
+      await withLoading(
+        {
+          title: "Generando export Markdown",
+          text: "Consolidando el pipeline y armando los documentos…",
+        },
+        async () => {
+          const res = await fetch(
+            `/api/projects/${projectId}/export/generate`,
+            { method: "POST" },
+          );
+          const body = await res.json();
+          if (!res.ok) {
+            throw new Error(body.error ?? "No se pudo generar");
+          }
+          setPayload(body as ExportReviewPayload);
+        },
+      );
       await toastSuccess("Markdown generados");
+    } catch (err) {
+      await toastError(
+        err instanceof Error ? err.message : "No se pudo generar",
+      );
     } finally {
       setGenerating(false);
     }
@@ -56,13 +80,13 @@ export function ExportReview({ projectId }: { projectId: string }) {
 
   if (loading) {
     return (
-      <div className="h-48 animate-pulse rounded-2xl bg-zinc-200 dark:bg-zinc-800" />
+      <div className="h-48 animate-pulse rounded-2xl bg-teal-50" />
     );
   }
 
   if (!payload) {
     return (
-      <p className="text-sm text-red-600">
+      <p className="text-sm text-red-700">
         {loadError ?? "Revisión no disponible"}
       </p>
     );
@@ -75,26 +99,18 @@ export function ExportReview({ projectId }: { projectId: string }) {
     payload.exportArtifact.hasArchitecture;
 
   return (
-    <div className="flex flex-col gap-8">
-      <div>
-        <Link
-          href={`/dashboard/projects/${projectId}`}
-          className="text-sm font-medium text-teal-700 hover:underline dark:text-teal-400"
-        >
-          ← Volver al proyecto
-        </Link>
-        <h1 className="mt-3 text-3xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-          Revisión y exportación
-        </h1>
-        <p className="mt-2 text-sm text-zinc-500">
-          Consolida el estado del pipeline, aplica el gate de validez y descarga
-          Markdown autocontenidos de Especificación y Arquitectura.
-        </p>
-      </div>
+    <div className="flex flex-col gap-6">
+      <StageHeader
+        projectId={projectId}
+        title="Revisión y exportación"
+        description="Consolida el pipeline, aplica el gate de validez y descarga Markdown autocontenidos."
+        icon={FileDown}
+        status={payload.exportArtifact?.status ?? "EMPTY"}
+        statusLabel={payload.exportArtifact?.status ?? "Sin generar"}
+      />
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Estado por etapa</h2>
-        <ul className="divide-y divide-zinc-200 rounded-xl border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+      <Panel title="Estado por etapa" icon={ShieldCheck}>
+        <ul className="animate-stagger divide-y divide-slate-200 rounded-xl border border-slate-200">
           {payload.stages.map((stage) => (
             <li
               key={stage.id}
@@ -103,99 +119,115 @@ export function ExportReview({ projectId }: { projectId: string }) {
               <div>
                 <Link
                   href={stage.href}
-                  className="font-medium text-teal-700 hover:underline dark:text-teal-400"
+                  className="font-semibold text-teal-700 hover:underline"
                 >
                   {stage.label}
                 </Link>
-                <p className="text-xs text-zinc-500">
+                <p className="text-xs text-slate-500">
                   {stage.status ?? "sin datos"}
                 </p>
               </div>
-              <span
-                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
-                  stage.ready
-                    ? "bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-200"
-                    : "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100"
-                }`}
-              >
-                {stage.ready ? "OK" : "Pendiente"}
-              </span>
+              <StatusBadge
+                status={stage.ready ? "READY" : "BLOCKED"}
+                label={stage.ready ? "OK" : "Pendiente"}
+              />
             </li>
           ))}
         </ul>
-        {payload.consistencySummary && (
-          <p className="text-xs text-zinc-500">{payload.consistencySummary}</p>
-        )}
-      </section>
+        {payload.consistencySummary ? (
+          <p className="mt-3 text-xs text-slate-500">
+            {payload.consistencySummary}
+          </p>
+        ) : null}
+      </Panel>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Gate de exportación</h2>
+      <Panel title="Gate de exportación" icon={CheckCircle2}>
         {payload.gate.canExport ? (
-          <div className="rounded-xl border border-teal-300 bg-teal-50 px-4 py-3 text-sm text-teal-900 dark:border-teal-800 dark:bg-teal-950 dark:text-teal-100">
-            Proyecto válido. Puedes generar y descargar los Markdown definitivos.
+          <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
+            <p>
+              Proyecto válido. Puedes generar y descargar los Markdown
+              definitivos.
+            </p>
           </div>
         ) : (
-          <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
-            <p className="font-semibold">Exportación bloqueada</p>
-            <ul className="mt-2 list-inside list-disc space-y-1">
-              {payload.gate.blockers.map((blocker) => (
-                <li key={`${blocker.stage}-${blocker.message}`}>
-                  {blocker.message}{" "}
-                  <Link href={blocker.href} className="font-semibold underline">
-                    Ir a {blocker.stage}
-                  </Link>
-                </li>
-              ))}
-            </ul>
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
+              <div>
+                <p className="font-semibold">Exportación bloqueada</p>
+                <ul className="mt-2 list-inside list-disc space-y-1">
+                  {payload.gate.blockers.map((blocker) => (
+                    <li key={`${blocker.stage}-${blocker.message}`}>
+                      {blocker.message}{" "}
+                      <Link
+                        href={blocker.href}
+                        className="font-semibold underline"
+                      >
+                        Ir a {blocker.stage}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
           </div>
         )}
-      </section>
+      </Panel>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Markdown</h2>
+      <Panel title="Markdown" icon={Download}>
         <div className="flex flex-wrap gap-3">
-          <button
+          <PrimaryButton
             type="button"
             disabled={generating || !payload.gate.canExport}
             onClick={() => void onGenerate()}
-            className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-600 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {generating
-              ? "Generando…"
-              : payload.exportArtifact?.status === "GENERATED"
-                ? "Regenerar Markdown"
-                : "Generar Markdown"}
-          </button>
+            {generating ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Generando…
+              </>
+            ) : (
+              <>
+                <RefreshCw className="h-4 w-4" />
+                {payload.exportArtifact?.status === "GENERATED"
+                  ? "Regenerar Markdown"
+                  : "Generar Markdown"}
+              </>
+            )}
+          </PrimaryButton>
           <a
             href={`/api/projects/${projectId}/export/specification`}
-            className={`rounded-xl border px-4 py-2 text-sm font-semibold ${
+            className={
               canDownload
-                ? "border-zinc-300 hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900"
-                : "pointer-events-none border-zinc-200 text-zinc-400 opacity-60"
-            }`}
+                ? "ui-focus inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold transition hover:bg-teal-50"
+                : "pointer-events-none inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-500 opacity-50"
+            }
           >
-            Descargar especificación.md
+            <Download className="h-4 w-4" />
+            especificación.md
           </a>
           <a
             href={`/api/projects/${projectId}/export/architecture`}
-            className={`rounded-xl border px-4 py-2 text-sm font-semibold ${
+            className={
               canDownload
-                ? "border-zinc-300 hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900"
-                : "pointer-events-none border-zinc-200 text-zinc-400 opacity-60"
-            }`}
+                ? "ui-focus inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold transition hover:bg-teal-50"
+                : "pointer-events-none inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-500 opacity-50"
+            }
           >
-            Descargar arquitectura.md
+            <Download className="h-4 w-4" />
+            arquitectura.md
           </a>
         </div>
-        {payload.exportArtifact?.status === "GENERATED" && (
-          <p className="text-xs text-zinc-500">
+        {payload.exportArtifact?.status === "GENERATED" ? (
+          <p className="mt-3 text-xs text-slate-500">
             Última generación: versión {payload.exportArtifact.version}
             {payload.exportArtifact.generatedAt
               ? ` · ${new Date(payload.exportArtifact.generatedAt).toLocaleString()}`
               : ""}
           </p>
-        )}
-      </section>
+        ) : null}
+      </Panel>
     </div>
   );
 }

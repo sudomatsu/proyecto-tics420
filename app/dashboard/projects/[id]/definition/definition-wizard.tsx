@@ -1,14 +1,21 @@
 "use client";
 
-import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
-  EDGE_CASE_LABELS,
-  SECTION_STEPS,
-  type DefinitionSections,
-  type EdgeCaseKey,
-} from "@/lib/definition/schema";
-import { alertError, toastError, toastSuccess } from "@/lib/swal";
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  Sparkles,
+} from "lucide-react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AiBadge, useAiStatus } from "@/app/components/ui/ai-badge";
+import { StageHeader } from "@/app/components/ui/stage-header";
+import { GuidedDefinitionForm } from "./guided-fields";
+import type { DefinitionSections } from "@/lib/definition/schema";
+import { alertError, toastError, toastSuccess, withLoading } from "@/lib/swal";
 
 type Blocker = {
   id: string;
@@ -36,31 +43,7 @@ type DefinitionResponse = {
   };
 };
 
-const EDGE_KEYS = Object.keys(EDGE_CASE_LABELS) as EdgeCaseKey[];
-
-function listToText(values: string[]) {
-  return values.join("\n");
-}
-
-function textToList(value: string) {
-  return value
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean);
-}
-
-function statusBadge(status: string) {
-  if (status === "READY") {
-    return "bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-200";
-  }
-  if (status === "BLOCKED") {
-    return "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200";
-  }
-  return "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200";
-}
-
 export function DefinitionWizard({ projectId }: { projectId: string }) {
-  const [step, setStep] = useState(0);
   const [payload, setPayload] = useState<DefinitionResponse | null>(null);
   const [draft, setDraft] = useState<DefinitionSections | null>(null);
   const [loading, setLoading] = useState(true);
@@ -71,8 +54,12 @@ export function DefinitionWizard({ projectId }: { projectId: string }) {
     {},
   );
   const [loadError, setLoadError] = useState<string | null>(null);
-
-  const currentStep = SECTION_STEPS[step];
+  const [idea, setIdea] = useState("");
+  const [assisting, setAssisting] = useState(false);
+  const [claudeOpen, setClaudeOpen] = useState(true);
+  const [blockerIndex, setBlockerIndex] = useState(0);
+  const [slideDir, setSlideDir] = useState<"left" | "right">("right");
+  const { configured: aiConfigured } = useAiStatus();
 
   const applyPayload = useCallback((data: DefinitionResponse) => {
     setPayload(data);
@@ -103,13 +90,68 @@ export function DefinitionWizard({ projectId }: { projectId: string }) {
     void load();
   }, [load]);
 
+  async function onAssistWithClaude() {
+    if (!payload || assisting) return;
+    if (aiConfigured === false) {
+      await toastError(
+        "Configura ANTHROPIC_API_KEY en .env.local para usar Claude.",
+      );
+      return;
+    }
+    if (idea.trim().length < 20) {
+      await toastError("Escribe una idea de al menos 20 caracteres.");
+      return;
+    }
+    setAssisting(true);
+    try {
+      await withLoading(
+        {
+          title: "Generando definición con Claude",
+          text: "Estamos completando el wizard a partir de tu idea. Puede tardar 20–50s.",
+        },
+        async () => {
+          const res = await fetch(
+            `/api/projects/${projectId}/definition/assist`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                idea,
+                version: payload.definition.version,
+              }),
+            },
+          );
+          const body = await res.json();
+          if (!res.ok) {
+            throw new Error(body.error ?? "Claude no pudo asistir");
+          }
+          applyPayload(body as DefinitionResponse);
+        },
+      );
+      await toastSuccess("Definición generada con Claude. Revisa y guarda.");
+    } catch (err) {
+      await toastError(
+        err instanceof Error ? err.message : "Claude no pudo asistir",
+      );
+    } finally {
+      setAssisting(false);
+    }
+  }
+
   const openBlockers = useMemo(
     () => payload?.blockers.filter((b) => b.status === "OPEN") ?? [],
     [payload],
   );
 
-  async function onSave(event: FormEvent) {
-    event.preventDefault();
+  useEffect(() => {
+    if (blockerIndex >= openBlockers.length) {
+      setBlockerIndex(Math.max(0, openBlockers.length - 1));
+    }
+  }, [openBlockers.length, blockerIndex]);
+
+  const currentBlocker = openBlockers[blockerIndex] ?? null;
+
+  async function onSave() {
     if (!payload || !draft || saving) return;
     setSaving(true);
     try {
@@ -194,7 +236,7 @@ export function DefinitionWizard({ projectId }: { projectId: string }) {
 
   if (loading) {
     return (
-      <div className="h-48 animate-pulse rounded-2xl bg-zinc-200 dark:bg-zinc-800" />
+      <div className="h-48 animate-pulse rounded-2xl bg-zinc-200" />
     );
   }
 
@@ -207,384 +249,252 @@ export function DefinitionWizard({ projectId }: { projectId: string }) {
   }
 
   return (
-    <div className="flex flex-col gap-8">
-      <div>
-        <Link
-          href={`/dashboard/projects/${projectId}`}
-          className="text-sm font-medium text-teal-700 hover:underline dark:text-teal-400"
-        >
-          ← Volver al proyecto
-        </Link>
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <h1 className="text-3xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-            Definición del producto
-          </h1>
-          <span
-            className={`rounded-full px-3 py-1 text-xs font-semibold ${statusBadge(payload.definition.status)}`}
-          >
-            {payload.definition.status}
-          </span>
-        </div>
-        <p className="mt-2 text-sm text-zinc-500">
-          Completa las secciones para convertir la idea en una definición usable.
-          Versión {payload.definition.version} ·{" "}
-          {payload.evaluation.openBlockingCount} bloqueos abiertos
-        </p>
-      </div>
+    <div className="flex flex-col gap-6">
+      <StageHeader
+        projectId={projectId}
+        title="Definición del producto"
+        description={`Completa las secciones para convertir la idea en una definición usable. Versión ${payload.definition.version} · ${payload.evaluation.openBlockingCount} bloqueos abiertos`}
+        status={payload.definition.status}
+        icon={Sparkles}
+        actions={<AiBadge />}
+      />
 
-      <nav className="flex flex-wrap gap-2">
-        {SECTION_STEPS.map((item, index) => {
-          const complete = payload.evaluation.completeness.find(
-            (c) => c.id === item.id,
-          )?.complete;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setStep(index)}
-              className={`rounded-xl px-3 py-2 text-sm font-medium ${
-                index === step
-                  ? "bg-teal-700 text-white"
-                  : "border border-zinc-300 hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900"
-              }`}
-            >
-              {complete ? "✓ " : ""}
-              {item.title}
-            </button>
-          );
-        })}
-      </nav>
-
-      <form onSubmit={onSave} className="flex flex-col gap-5">
-        <div>
-          <h2 className="text-lg font-semibold">{currentStep.title}</h2>
-          <p className="mt-1 text-sm text-zinc-500">{currentStep.description}</p>
-        </div>
-
-        {currentStep.id === "problema" && (
-          <>
-            <Field
-              label="Problema"
-              value={draft.problema}
-              onChange={(value) => setDraft({ ...draft, problema: value })}
-              disabled={saving}
-              rows={3}
-            />
-            <Field
-              label="Contexto"
-              value={draft.contexto}
-              onChange={(value) => setDraft({ ...draft, contexto: value })}
-              disabled={saving}
-              rows={3}
-            />
-            <Field
-              label="Situación actual"
-              value={draft.situacionActual}
-              onChange={(value) =>
-                setDraft({ ...draft, situacionActual: value })
-              }
-              disabled={saving}
-              rows={3}
-            />
-            <Field
-              label="Necesidad (no features)"
-              value={draft.necesidad}
-              onChange={(value) => setDraft({ ...draft, necesidad: value })}
-              disabled={saving}
-              rows={3}
-            />
-            <Field
-              label="Features propuestas (opcional, separadas de la necesidad)"
-              value={draft.featuresPropuestas}
-              onChange={(value) =>
-                setDraft({ ...draft, featuresPropuestas: value })
-              }
-              disabled={saving}
-              rows={3}
-            />
-            <Field
-              label="Resultados esperados"
-              value={draft.resultadosEsperados}
-              onChange={(value) =>
-                setDraft({ ...draft, resultadosEsperados: value })
-              }
-              disabled={saving}
-              rows={3}
-            />
-          </>
-        )}
-
-        {currentStep.id === "usuarios_mvp" && (
-          <>
-            <Field
-              label="Tipos de usuario (uno por línea)"
-              value={listToText(draft.tiposUsuario)}
-              onChange={(value) =>
-                setDraft({ ...draft, tiposUsuario: textToList(value) })
-              }
-              disabled={saving}
-              rows={4}
-            />
-            <Field
-              label="MVP incluye (uno por línea)"
-              value={listToText(draft.mvpIncluye)}
-              onChange={(value) =>
-                setDraft({ ...draft, mvpIncluye: textToList(value) })
-              }
-              disabled={saving}
-              rows={4}
-            />
-            <Field
-              label="MVP excluye (uno por línea)"
-              value={listToText(draft.mvpExcluye)}
-              onChange={(value) =>
-                setDraft({ ...draft, mvpExcluye: textToList(value) })
-              }
-              disabled={saving}
-              rows={3}
-            />
-            <Field
-              label="Recorrido principal"
-              value={draft.recorridoPrincipal}
-              onChange={(value) =>
-                setDraft({ ...draft, recorridoPrincipal: value })
-              }
-              disabled={saving}
-              rows={4}
-            />
-            <label className="flex flex-col gap-1 text-sm">
-              <span className="font-medium">¿Es multi-usuario con roles?</span>
-              <select
-                value={draft.esMultiUsuario}
-                disabled={saving}
-                onChange={(event) =>
-                  setDraft({
-                    ...draft,
-                    esMultiUsuario: event.target.value as
-                      | ""
-                      | "si"
-                      | "no",
-                  })
-                }
-                className="rounded-xl border border-zinc-300 bg-white px-3 py-2 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950"
-              >
-                <option value="">Seleccionar…</option>
-                <option value="si">Sí</option>
-                <option value="no">No</option>
-              </select>
-            </label>
-          </>
-        )}
-
-        {currentStep.id === "requisitos" && (
-          <>
-            <Field
-              label="Requisitos funcionales (uno por línea)"
-              value={listToText(draft.requisitosFuncionales)}
-              onChange={(value) =>
-                setDraft({
-                  ...draft,
-                  requisitosFuncionales: textToList(value),
-                })
-              }
-              disabled={saving}
-              rows={4}
-            />
-            <Field
-              label="Reglas de negocio (uno por línea)"
-              value={listToText(draft.reglasNegocio)}
-              onChange={(value) =>
-                setDraft({ ...draft, reglasNegocio: textToList(value) })
-              }
-              disabled={saving}
-              rows={3}
-            />
-            <Field
-              label="Restricciones técnicas (uno por línea)"
-              value={listToText(draft.restricciones)}
-              onChange={(value) =>
-                setDraft({ ...draft, restricciones: textToList(value) })
-              }
-              disabled={saving}
-              rows={3}
-            />
-            <Field
-              label="Integraciones externas (uno por línea)"
-              value={listToText(draft.integraciones)}
-              onChange={(value) =>
-                setDraft({ ...draft, integraciones: textToList(value) })
-              }
-              disabled={saving}
-              rows={3}
-            />
-            <Field
-              label="Seguridad (uno por línea)"
-              value={listToText(draft.seguridad)}
-              onChange={(value) =>
-                setDraft({ ...draft, seguridad: textToList(value) })
-              }
-              disabled={saving}
-              rows={3}
-            />
-          </>
-        )}
-
-        {currentStep.id === "casos_borde" && (
-          <>
-            {EDGE_KEYS.map((key) => (
-              <Field
-                key={key}
-                label={EDGE_CASE_LABELS[key]}
-                value={draft.casosBorde[key] ?? ""}
-                onChange={(value) =>
-                  setDraft({
-                    ...draft,
-                    casosBorde: { ...draft.casosBorde, [key]: value },
-                  })
-                }
-                disabled={saving}
-                rows={2}
-              />
-            ))}
-          </>
-        )}
-
-        <div className="flex flex-wrap gap-3">
-          <button
-            type="button"
-            disabled={step === 0 || saving}
-            onClick={() => setStep((value) => Math.max(0, value - 1))}
-            className="rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-700 dark:hover:bg-zinc-900"
-          >
-            Anterior
-          </button>
-          <button
-            type="button"
-            disabled={step >= SECTION_STEPS.length - 1 || saving}
-            onClick={() =>
-              setStep((value) => Math.min(SECTION_STEPS.length - 1, value + 1))
-            }
-            className="rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-700 dark:hover:bg-zinc-900"
-          >
-            Siguiente
-          </button>
-          <button
-            type="submit"
-            disabled={saving}
-            className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-600 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {saving ? "Guardando…" : "Guardar sección"}
-          </button>
-        </div>
-      </form>
-
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Preguntas bloqueantes</h2>
-        {openBlockers.length === 0 ? (
-          <p className="text-sm text-zinc-500">
-            No hay bloqueos abiertos. Puedes marcar la definición como lista.
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-4">
-            {openBlockers.map((blocker) => {
-              const busy = resolvingId === blocker.id;
-              return (
-                <li
-                  key={blocker.id}
-                  className="border-b border-zinc-200 pb-4 dark:border-zinc-800"
-                >
-                  <p className="text-sm font-medium text-zinc-900 dark:text-zinc-50">
-                    {blocker.severity === "BLOCKING" ? "Bloqueante · " : "Abierta · "}
-                    {blocker.question}
-                  </p>
-                  <p className="mt-1 text-xs text-zinc-500">{blocker.reason}</p>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <input
-                      value={resolveAnswers[blocker.id] ?? ""}
-                      onChange={(event) =>
-                        setResolveAnswers((prev) => ({
-                          ...prev,
-                          [blocker.id]: event.target.value,
-                        }))
-                      }
-                      disabled={busy || resolvingId !== null}
-                      placeholder="Respuesta para desbloquear"
-                      className="min-w-[220px] flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950"
-                    />
-                    <button
-                      type="button"
-                      disabled={busy || resolvingId !== null}
-                      onClick={() => void onResolve(blocker.id)}
-                      className="rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:hover:bg-zinc-900"
-                    >
-                      {busy ? "Resolviendo…" : "Resolver"}
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-
-      <section className="flex flex-col gap-3 border-t border-zinc-200 pt-6 dark:border-zinc-800">
-        <h2 className="text-lg font-semibold">Resumen</h2>
-        <p className="text-sm text-zinc-500">
-          La definición solo puede marcarse lista cuando no quedan decisiones
-          bloqueantes. Las preguntas abiertas temporales no impiden avanzar.
-        </p>
+      <section className="overflow-hidden rounded-2xl border border-teal-200 bg-teal-50/60 shadow-sm">
         <button
           type="button"
-          disabled={
-            marking ||
-            !payload.evaluation.canMarkReady ||
-            payload.definition.status === "READY"
-          }
-          onClick={() => void onMarkReady()}
-          className="w-fit rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-600 disabled:cursor-not-allowed disabled:opacity-60"
+          onClick={() => setClaudeOpen((v) => !v)}
+          className="ui-focus flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
         >
-          {payload.definition.status === "READY"
-            ? "Ya está lista"
-            : marking
-              ? "Marcando…"
-              : "Marcar definición lista"}
+          <span className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+            <Sparkles className="h-4 w-4 text-teal-700" aria-hidden />
+            Idea informal → Claude
+          </span>
+          <ChevronDown
+            className={`h-4 w-4 text-slate-500 transition ${claudeOpen ? "rotate-180" : ""}`}
+            aria-hidden
+          />
         </button>
-        {payload.definition.status === "READY" && (
-          <Link
-            href={`/dashboard/projects/${projectId}/datamodel`}
-            className="w-fit rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900"
+        {claudeOpen ? (
+          <div className="animate-fade-up border-t border-teal-200/70 px-4 pb-4 pt-3">
+            <p className="text-sm text-slate-600">
+              Pega tu idea y Claude completa el wizard. Después edita cada
+              sección.
+            </p>
+            <textarea
+              value={idea}
+              onChange={(event) => setIdea(event.target.value)}
+              disabled={assisting || saving}
+              rows={3}
+              placeholder="Ej: Una app para que equipos pequeños conviertan ideas en especificaciones…"
+              className="ui-focus mt-3 w-full rounded-xl border border-teal-200 bg-white px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 disabled:opacity-60"
+            />
+            <button
+              type="button"
+              disabled={assisting || saving || idea.trim().length < 20}
+              onClick={() => void onAssistWithClaude()}
+              className="ui-focus mt-3 inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-55"
+            >
+              {assisting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Generando con Claude…
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-4 w-4" />
+                  Generar con Claude
+                </>
+              )}
+            </button>
+          </div>
+        ) : null}
+      </section>
+
+      <GuidedDefinitionForm
+        draft={draft}
+        setDraft={setDraft}
+        saving={saving}
+        completeness={payload.evaluation.completeness}
+        onSaveSection={() => void onSave()}
+      />
+
+      <section className="overflow-hidden rounded-2xl border border-amber-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-100 bg-amber-50/80 px-4 py-3">
+          <div className="flex items-center gap-2">
+            {openBlockers.length === 0 ? (
+              <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden />
+            ) : (
+              <AlertTriangle className="h-4 w-4 text-amber-700" aria-hidden />
+            )}
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">
+                Preguntas bloqueantes
+              </h2>
+              <p className="text-xs text-slate-600">
+                {openBlockers.length === 0
+                  ? "Todo resuelto · puedes marcar la definición como lista"
+                  : `Resuélvelas de una en una · ${openBlockers.length} pendientes`}
+              </p>
+            </div>
+          </div>
+          {openBlockers.length > 0 ? (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={blockerIndex <= 0}
+                onClick={() => {
+                  setSlideDir("left");
+                  setBlockerIndex((i) => Math.max(0, i - 1));
+                }}
+                className="ui-focus inline-flex h-8 w-8 items-center justify-center rounded-lg border border-amber-200 bg-white text-slate-700 hover:bg-amber-50 disabled:opacity-40"
+                aria-label="Pregunta anterior"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <span className="min-w-[3.5rem] text-center text-xs font-bold tabular-nums text-amber-900">
+                {blockerIndex + 1} / {openBlockers.length}
+              </span>
+              <button
+                type="button"
+                disabled={blockerIndex >= openBlockers.length - 1}
+                onClick={() => {
+                  setSlideDir("right");
+                  setBlockerIndex((i) =>
+                    Math.min(openBlockers.length - 1, i + 1),
+                  );
+                }}
+                className="ui-focus inline-flex h-8 w-8 items-center justify-center rounded-lg border border-amber-200 bg-white text-slate-700 hover:bg-amber-50 disabled:opacity-40"
+                aria-label="Pregunta siguiente"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          ) : null}
+        </div>
+
+        {openBlockers.length === 0 ? (
+          <div className="px-4 py-5">
+            <p className="text-sm text-slate-600">
+              No hay bloqueos abiertos. Las decisiones críticas están cubiertas.
+            </p>
+          </div>
+        ) : currentBlocker ? (
+          <div
+            key={currentBlocker.id}
+            className={`px-4 py-4 ${
+              slideDir === "right"
+                ? "animate-slide-in-right"
+                : "animate-slide-in-left"
+            }`}
           >
-            Ir al modelo de datos
-          </Link>
-        )}
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <span
+                className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                  currentBlocker.severity === "BLOCKING"
+                    ? "bg-amber-100 text-amber-900"
+                    : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                {currentBlocker.severity === "BLOCKING"
+                  ? "Bloqueante"
+                  : "Abierta"}
+              </span>
+              <span className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
+                {currentBlocker.section}
+              </span>
+            </div>
+            <p className="text-sm font-semibold leading-6 text-slate-900">
+              {currentBlocker.question}
+            </p>
+            <p className="mt-1 text-xs leading-5 text-slate-500">
+              {currentBlocker.reason}
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <input
+                value={resolveAnswers[currentBlocker.id] ?? ""}
+                onChange={(event) =>
+                  setResolveAnswers((prev) => ({
+                    ...prev,
+                    [currentBlocker.id]: event.target.value,
+                  }))
+                }
+                disabled={
+                  resolvingId === currentBlocker.id || resolvingId !== null
+                }
+                placeholder="Tu respuesta para desbloquear…"
+                className="ui-focus min-w-[220px] flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 disabled:opacity-60"
+              />
+              <button
+                type="button"
+                disabled={
+                  resolvingId === currentBlocker.id || resolvingId !== null
+                }
+                onClick={() => void onResolve(currentBlocker.id)}
+                className="ui-focus rounded-xl bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {resolvingId === currentBlocker.id
+                  ? "Resolviendo…"
+                  : "Resolver"}
+              </button>
+            </div>
+            <div className="mt-4 flex gap-1.5">
+              {openBlockers.map((b, i) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  aria-label={`Ir a pregunta ${i + 1}`}
+                  onClick={() => {
+                    setSlideDir(i > blockerIndex ? "right" : "left");
+                    setBlockerIndex(i);
+                  }}
+                  className={`h-1.5 flex-1 rounded-full transition ${
+                    i === blockerIndex
+                      ? "bg-amber-500"
+                      : i < blockerIndex
+                        ? "bg-amber-300"
+                        : "bg-slate-200"
+                  }`}
+                />
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </section>
+
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-4 shadow-sm">
+        <div>
+          <h2 className="text-sm font-semibold text-slate-900">Cerrar etapa</h2>
+          <p className="text-xs text-slate-500">
+            Solo con bloqueantes resueltas.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={
+              marking ||
+              !payload.evaluation.canMarkReady ||
+              payload.definition.status === "READY"
+            }
+            onClick={() => void onMarkReady()}
+            className="ui-focus rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-600 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {payload.definition.status === "READY"
+              ? "Ya está lista"
+              : marking
+                ? "Marcando…"
+                : "Marcar lista"}
+          </button>
+          {payload.definition.status === "READY" ? (
+            <Link
+              href={`/dashboard/projects/${projectId}/datamodel`}
+              className="ui-focus rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+            >
+              Ir a datos →
+            </Link>
+          ) : null}
+        </div>
       </section>
     </div>
-  );
-}
-
-function Field({
-  label,
-  value,
-  onChange,
-  disabled,
-  rows = 3,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  disabled?: boolean;
-  rows?: number;
-}) {
-  return (
-    <label className="flex flex-col gap-1 text-sm">
-      <span className="font-medium">{label}</span>
-      <textarea
-        value={value}
-        rows={rows}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
-        className="rounded-xl border border-zinc-300 bg-white px-3 py-2 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950"
-      />
-    </label>
   );
 }

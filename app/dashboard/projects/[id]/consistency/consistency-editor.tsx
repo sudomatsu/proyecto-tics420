@@ -1,9 +1,11 @@
 "use client";
 
+import { CheckCheck } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { StageHeader } from "@/app/components/ui/stage-header";
 import type { ConsistencyDocument } from "@/lib/consistency/schema";
-import { alertError, toastError, toastSuccess } from "@/lib/swal";
+import { alertError, toastError, toastSuccess, withLoading } from "@/lib/swal";
 
 type Payload = {
   consistencyReport: {
@@ -20,15 +22,6 @@ type Payload = {
   openBlocking: number;
 };
 
-function statusBadge(status: string) {
-  if (status === "PASSED") {
-    return "bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-200";
-  }
-  if (status === "BLOCKED") {
-    return "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100";
-  }
-  return "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200";
-}
 
 export function ConsistencyEditor({ projectId }: { projectId: string }) {
   const [payload, setPayload] = useState<Payload | null>(null);
@@ -82,17 +75,28 @@ export function ConsistencyEditor({ projectId }: { projectId: string }) {
     if (generating || locked) return;
     setGenerating(true);
     try {
-      const res = await fetch(
-        `/api/projects/${projectId}/consistency/generate`,
-        { method: "POST" },
+      await withLoading(
+        {
+          title: "Evaluando consistencia",
+          text: "Cruzando definición, datos, API, UI y arquitectura…",
+        },
+        async () => {
+          const res = await fetch(
+            `/api/projects/${projectId}/consistency/generate`,
+            { method: "POST" },
+          );
+          const body = await res.json();
+          if (!res.ok) {
+            throw new Error(body.error ?? "No se pudo evaluar");
+          }
+          applyPayload(body as Payload);
+        },
       );
-      const body = await res.json();
-      if (!res.ok) {
-        await toastError(body.error ?? "No se pudo evaluar");
-        return;
-      }
-      applyPayload(body as Payload);
       await toastSuccess("Consistencia evaluada");
+    } catch (err) {
+      await toastError(
+        err instanceof Error ? err.message : "No se pudo evaluar",
+      );
     } finally {
       setGenerating(false);
     }
@@ -174,7 +178,7 @@ export function ConsistencyEditor({ projectId }: { projectId: string }) {
 
   if (loading) {
     return (
-      <div className="h-48 animate-pulse rounded-2xl bg-zinc-200 dark:bg-zinc-800" />
+      <div className="h-48 animate-pulse rounded-2xl bg-zinc-200" />
     );
   }
 
@@ -189,37 +193,21 @@ export function ConsistencyEditor({ projectId }: { projectId: string }) {
   const findings = payload.document?.findings ?? [];
 
   return (
-    <div className="flex flex-col gap-8">
-      <div>
-        <Link
-          href={`/dashboard/projects/${projectId}`}
-          className="text-sm font-medium text-teal-700 hover:underline dark:text-teal-400"
-        >
-          ← Volver al proyecto
-        </Link>
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <h1 className="text-3xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-            Consistencia transversal
-          </h1>
-          {payload.consistencyReport && (
-            <span
-              className={`rounded-full px-3 py-1 text-xs font-semibold ${statusBadge(payload.consistencyReport.status)}`}
-            >
-              {payload.consistencyReport.status}
-            </span>
-          )}
-        </div>
-        <p className="mt-2 text-sm text-zinc-500">
-          Valida requisitos↔datos↔API↔UI↔arquitectura y contradicciones de
-          roles. Gate previo a exportar.
-          {payload.consistencyReport
+    <div className="flex flex-col gap-6">
+      <StageHeader
+        projectId={projectId}
+        title="Consistencia transversal"
+        description={`Valida requisitos↔datos↔API↔UI↔arquitectura y contradicciones de roles. Gate previo a exportar.${
+          payload.consistencyReport
             ? ` Versión ${payload.consistencyReport.version}.`
-            : ""}
-        </p>
-      </div>
+            : ""
+        }`}
+        status={payload.consistencyReport?.status}
+        icon={CheckCheck}
+      />
 
       {!pipelineReady && (
-        <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
+        <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           Para un informe limpio, completa definición READY y aprueba modelo,
           API, frontend y arquitectura.{" "}
           <Link
@@ -249,7 +237,7 @@ export function ConsistencyEditor({ projectId }: { projectId: string }) {
             type="button"
             disabled={approving || payload.openBlocking > 0}
             onClick={() => void onApprove()}
-            className="rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-700 dark:hover:bg-zinc-900"
+            className="rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 disabled:opacity-60"
           >
             {approving ? "Aprobando…" : "Marcar PASSED"}
           </button>
@@ -259,7 +247,7 @@ export function ConsistencyEditor({ projectId }: { projectId: string }) {
             type="button"
             disabled={reopening}
             onClick={() => void onReopen()}
-            className="rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-700 dark:hover:bg-zinc-900"
+            className="rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 disabled:opacity-60"
           >
             {reopening ? "Reabriendo…" : "Reabrir"}
           </button>
@@ -267,7 +255,7 @@ export function ConsistencyEditor({ projectId }: { projectId: string }) {
         {locked && (
           <Link
             href={`/dashboard/projects/${projectId}/export`}
-            className="rounded-xl border border-teal-600 px-4 py-2 text-sm font-semibold text-teal-700 hover:bg-teal-50 dark:text-teal-400 dark:hover:bg-teal-950"
+            className="rounded-xl border border-teal-600 px-4 py-2 text-sm font-semibold text-teal-700 hover:bg-teal-50 dark:hover:bg-teal-950"
           >
             Continuar a Exportación →
           </Link>
@@ -276,7 +264,7 @@ export function ConsistencyEditor({ projectId }: { projectId: string }) {
 
       {payload.document && (
         <section className="flex flex-col gap-4">
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          <p className="text-sm text-zinc-600">
             {payload.document.summary}
           </p>
           <p className="text-xs text-zinc-500">
@@ -287,14 +275,14 @@ export function ConsistencyEditor({ projectId }: { projectId: string }) {
             {findings.map((finding) => (
               <li
                 key={finding.id}
-                className="rounded-xl border border-zinc-200 px-4 py-3 dark:border-zinc-800"
+                className="rounded-xl border border-zinc-200 px-4 py-3"
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span
                     className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
                       finding.severity === "BLOCKING"
                         ? "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200"
-                        : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
+                        : "bg-zinc-100 text-zinc-600"
                     }`}
                   >
                     {finding.severity}
@@ -313,11 +301,11 @@ export function ConsistencyEditor({ projectId }: { projectId: string }) {
                   </span>
                 </div>
                 <h3 className="mt-2 text-sm font-semibold">{finding.title}</h3>
-                <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+                <p className="mt-1 text-sm text-zinc-600">
                   {finding.detail}
                 </p>
                 {finding.resolution && (
-                  <p className="mt-2 text-xs text-teal-700 dark:text-teal-300">
+                  <p className="mt-2 text-xs text-teal-700">
                     Resolución: {finding.resolution}
                   </p>
                 )}
@@ -332,13 +320,13 @@ export function ConsistencyEditor({ projectId }: { projectId: string }) {
                         }))
                       }
                       placeholder="Cómo se resolvió / decisión tomada"
-                      className="flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
+                      className="flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm"
                     />
                     <button
                       type="button"
                       disabled={resolvingId === finding.id}
                       onClick={() => void onResolve(finding.id)}
-                      className="rounded-xl border border-zinc-300 px-3 py-2 text-sm font-semibold hover:bg-zinc-100 disabled:opacity-60 dark:border-zinc-700 dark:hover:bg-zinc-900"
+                      className="rounded-xl border border-zinc-300 px-3 py-2 text-sm font-semibold hover:bg-zinc-100 disabled:opacity-60"
                     >
                       {resolvingId === finding.id ? "…" : "Resolver"}
                     </button>

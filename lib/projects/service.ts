@@ -1,5 +1,5 @@
 import type { MemberRole, User } from "@/generated/prisma/client";
-import { prisma } from "@/lib/db";
+import { prisma, runTransaction } from "@/lib/db";
 import { writeAudit } from "./audit";
 import { assertCanEdit, assertCanView } from "./access";
 import { conflict, validation } from "./errors";
@@ -25,7 +25,7 @@ export async function createProject(user: User, name: string) {
     throw validation("Project name is required");
   }
 
-  const project = await prisma.$transaction(async (tx) => {
+  const project = await runTransaction(async (tx) => {
     const created = await tx.project.create({
       data: {
         name: trimmed,
@@ -209,7 +209,7 @@ export async function acceptInvitation(user: User, invitationId: string) {
     throw conflict("Invitation email does not match current user");
   }
 
-  const accepted = await prisma.$transaction(async (tx) => {
+  const accepted = await runTransaction(async (tx) => {
     const updated = await tx.projectInvitation.update({
       where: { id: invitationId },
       data: { status: "ACCEPTED" },

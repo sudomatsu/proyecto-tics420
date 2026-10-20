@@ -25,7 +25,7 @@ import type {
   UiNavigation,
   UiScreen,
 } from "@/lib/frontend/schema";
-import { prisma } from "@/lib/db";
+import { prisma, runTransaction } from "@/lib/db";
 import { assertCanEdit, assertCanView } from "@/lib/projects/access";
 import {
   conflict,
@@ -296,7 +296,7 @@ export async function generateOrRegenerateConsistency(
 
   const nextStatus = deriveConsistencyStatus(document.findings);
 
-  const report = await prisma.$transaction(async (tx) => {
+  const report = await runTransaction(async (tx) => {
     let saved: ConsistencyReport;
     if (existing) {
       const updated = await tx.consistencyReport.updateMany({
@@ -416,7 +416,7 @@ export async function resolveConsistencyFinding(
 
   const nextStatus = deriveConsistencyStatus(reanalyzed.findings);
 
-  const report = await prisma.$transaction(async (tx) => {
+  const report = await runTransaction(async (tx) => {
     const updated = await tx.consistencyReport.updateMany({
       where: {
         id: existing.id,
@@ -475,7 +475,7 @@ export async function approveConsistency(
     );
   }
 
-  const report = await prisma.$transaction(async (tx) => {
+  const report = await runTransaction(async (tx) => {
     const updated = await tx.consistencyReport.updateMany({
       where: {
         id: existing.id,
@@ -527,7 +527,7 @@ export async function reopenConsistency(
     throw validation("Solo se puede reabrir un informe PASSED");
   }
 
-  const report = await prisma.$transaction(async (tx) => {
+  const report = await runTransaction(async (tx) => {
     const updated = await tx.consistencyReport.updateMany({
       where: {
         id: existing.id,

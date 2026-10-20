@@ -2,6 +2,7 @@ import type { ApiEndpoint, ApiSpecDocument } from "@/lib/apispec/schema";
 import { pluralizeResource } from "@/lib/apispec/schema";
 import type { DataEntity, DataModelDocument } from "@/lib/datamodel/schema";
 import type { DefinitionSections } from "@/lib/definition/schema";
+import { renderMockupHtml } from "./html-mockup";
 import type {
   ActionMatrixRow,
   FrontendSpecDocument,
@@ -192,21 +193,28 @@ function mockupForScreen(
                     id: `${screen.id}_h`,
                     type: "header" as const,
                     label: "Inicio",
-                    contents: ["Saludo", "Accesos al MVP"],
+                    contents: ["Saludo al usuario", "Rol actual"],
                   },
                   {
                     id: `${screen.id}_n`,
                     type: "nav" as const,
                     label: "Atajos",
-                    contents: screen.relatedEntityIds.length
-                      ? ["Entrar al recorrido principal"]
-                      : ["Continuar"],
+                    contents: ["Nueva acción principal", "Ver listado", "Ajustes"],
                   },
                   {
                     id: `${screen.id}_c`,
                     type: "content" as const,
-                    label: "Valor principal",
-                    contents: [screen.purpose],
+                    label: "Resumen",
+                    contents: [
+                      "Tarjetas o métricas de esta pantalla",
+                      "Actividad reciente (2–3 ítems)",
+                    ],
+                  },
+                  {
+                    id: `${screen.id}_a`,
+                    type: "actions" as const,
+                    label: "CTA",
+                    contents: ["Ir a la acción principal"],
                   },
                 ];
 
@@ -257,12 +265,14 @@ function mockupForScreen(
           },
         ];
 
-  return {
+  const mockup: ScreenMockup = {
     screenId: screen.id,
     title: screen.name,
     layout,
     states,
   };
+  mockup.htmlPreview = renderMockupHtml(mockup, screen);
+  return mockup;
 }
 
 export function generateFrontendSpec(

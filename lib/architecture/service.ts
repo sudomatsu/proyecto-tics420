@@ -6,7 +6,7 @@ import {
   type DefinitionSections,
 } from "@/lib/definition/schema";
 import type { UiScreen } from "@/lib/frontend/schema";
-import { prisma } from "@/lib/db";
+import { prisma, runTransaction } from "@/lib/db";
 import { assertCanEdit, assertCanView } from "@/lib/projects/access";
 import {
   conflict,
@@ -14,6 +14,22 @@ import {
   unprocessable,
   validation,
 } from "@/lib/projects/errors";
+import {
+  generateArchitectureWithClaude,
+  isAiConfigured,
+} from "@/lib/ai";
+import type { ApiSpecDocument } from "@/lib/apispec/schema";
+import type {
+  DataEntity,
+  DataModelDocument,
+  DataRelation,
+} from "@/lib/datamodel/schema";
+import type {
+  ActionMatrixRow,
+  FrontendSpecDocument,
+  ScreenMockup,
+  UiNavigation,
+} from "@/lib/frontend/schema";
 import { generateArchitectureSpec, rebuildWithSelection } from "./generate";
 import {
   isArchitectureOptionId,
@@ -214,18 +230,71 @@ export async function generateOrRegenerateArchitectureSpec(
     );
   }
 
-  const document = generateArchitectureSpec(
-    ctx.sections,
-    ctx.entityCount,
-    ctx.endpointCount,
-    ctx.screenCount,
-  );
+  let document: ArchitectureSpecDocument;
+  if (isAiConfigured() && ctx.dataModel && ctx.apiSpec && ctx.frontendSpec) {
+    try {
+      const dataDocument: DataModelDocument = {
+        explanation: ctx.dataModel.explanation,
+        entities: Array.isArray(ctx.dataModel.entities)
+          ? (ctx.dataModel.entities as unknown as DataEntity[])
+          : [],
+        relations: Array.isArray(ctx.dataModel.relations)
+          ? (ctx.dataModel.relations as unknown as DataRelation[])
+          : [],
+      };
+      const apiDocument: ApiSpecDocument = {
+        explanation: ctx.apiSpec.explanation,
+        endpoints: Array.isArray(ctx.apiSpec.endpoints)
+          ? (ctx.apiSpec.endpoints as unknown as ApiEndpoint[])
+          : [],
+      };
+      const frontendDocument: FrontendSpecDocument = {
+        explanation: ctx.frontendSpec.explanation,
+        screens: Array.isArray(ctx.frontendSpec.screens)
+          ? (ctx.frontendSpec.screens as unknown as UiScreen[])
+          : [],
+        navigations: Array.isArray(ctx.frontendSpec.navigations)
+          ? (ctx.frontendSpec.navigations as unknown as UiNavigation[])
+          : [],
+        mockups: Array.isArray(ctx.frontendSpec.mockups)
+          ? (ctx.frontendSpec.mockups as unknown as ScreenMockup[])
+          : [],
+        actionMatrix: Array.isArray(ctx.frontendSpec.actionMatrix)
+          ? (ctx.frontendSpec.actionMatrix as unknown as ActionMatrixRow[])
+          : [],
+      };
+      document = await generateArchitectureWithClaude(
+        ctx.sections,
+        dataDocument,
+        apiDocument,
+        frontendDocument,
+      );
+    } catch (err) {
+      console.warn(
+        "[architecture] Claude falló, usando generador determinista:",
+        err instanceof Error ? err.message : err,
+      );
+      document = generateArchitectureSpec(
+        ctx.sections,
+        ctx.entityCount,
+        ctx.endpointCount,
+        ctx.screenCount,
+      );
+    }
+  } else {
+    document = generateArchitectureSpec(
+      ctx.sections,
+      ctx.entityCount,
+      ctx.endpointCount,
+      ctx.screenCount,
+    );
+  }
   const issues = validateArchitectureSpec(document);
   if (issues.length > 0) {
     throw validation(issues[0]?.message ?? "Arquitectura generada inválida");
   }
 
-  const spec = await prisma.$transaction(async (tx) => {
+  const spec = await runTransaction(async (tx) => {
     let saved: ArchitectureSpec;
     if (existing) {
       const updated = await tx.architectureSpec.updateMany({
@@ -334,7 +403,7 @@ export async function updateArchitectureSpec(
     throw validation(issues.map((i) => i.message).join(" · "));
   }
 
-  const spec = await prisma.$transaction(async (tx) => {
+  const spec = await runTransaction(async (tx) => {
     const updated = await tx.architectureSpec.updateMany({
       where: { id: existing.id, version, status: "DRAFT" },
       data: {
@@ -388,7 +457,7 @@ export async function approveArchitectureSpec(
     );
   }
 
-  const spec = await prisma.$transaction(async (tx) => {
+  const spec = await runTransaction(async (tx) => {
     const updated = await tx.architectureSpec.updateMany({
       where: { id: existing.id, version: existing.version, status: "DRAFT" },
       data: {
@@ -436,7 +505,7 @@ export async function reopenArchitectureSpec(
     throw validation("Solo se puede reabrir una arquitectura aprobada");
   }
 
-  const spec = await prisma.$transaction(async (tx) => {
+  const spec = await runTransaction(async (tx) => {
     const updated = await tx.architectureSpec.updateMany({
       where: {
         id: existing.id,
