@@ -166,6 +166,12 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
           >
             Especificación API
           </Link>
+          <Link
+            href={`/dashboard/projects/${projectId}/frontend`}
+            className="inline-flex w-fit rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900"
+          >
+            Frontend
+          </Link>
         </div>
       </div>
 

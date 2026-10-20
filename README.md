@@ -184,12 +184,40 @@ Estados: `DRAFT` | `APPROVED`.
 4. Editar endpoint → guardar; versión vieja → `409`
 5. Aprobar → bloquea edición hasta reabrir
 
+## Frontend del producto (Sprint 6)
+
+Mapa de pantallas/navegación, mockups funcionales y matriz pantalla→acción→endpoint→rol, generados desde definición `READY` + modelo `APPROVED` + API `APPROVED`.
+
+### UI
+
+- `/dashboard/projects/[id]/frontend` — generar, revisar mapa/mockups/matriz, aprobar/reabrir
+- Enlaces desde el detalle del proyecto y desde la API aprobada
+
+Estados: `DRAFT` | `APPROVED`.
+
+### API
+
+| Método | Ruta | Notas |
+|--------|------|-------|
+| `GET/PATCH` | `/api/projects/[id]/frontend` | GET puede devolver `null`; PATCH con `version` |
+| `POST` | `/api/projects/[id]/frontend/generate` | Requiere definición READY + datamodel + API APPROVED |
+| `POST` | `/api/projects/[id]/frontend/approve` | Valida cobertura UI↔API y bloquea |
+| `POST` | `/api/projects/[id]/frontend/reopen` | APPROVED → DRAFT |
+
+### Checklist manual Sprint 6
+
+1. Aprobar API → abrir Frontend
+2. Generar sin API APPROVED → `422`
+3. Generar → pantallas del MVP, mockups con estados y matriz de roles
+4. Verificar que endpoints de dominio tienen acción UI; mutaciones solo editor/owner
+5. Aprobar → bloquea hasta reabrir
+
 ## Estructura
 
 ```
 app/
   api/projects|invitations|health|me
-  dashboard/projects/[id]/definition|datamodel|apispec
+  dashboard/projects/[id]/definition|datamodel|apispec|frontend
   sign-in|sign-up
 lib/
   auth.ts
@@ -198,6 +226,7 @@ lib/
   definition/   # schema, evaluate, service (Sprint 3)
   datamodel/    # generate, mermaid, validate, service (Sprint 4)
   apispec/      # generate, validate, service (Sprint 5)
+  frontend/     # generate, mermaid, validate, service (Sprint 6)
 prisma/
   schema.prisma
   migrations/
@@ -211,4 +240,4 @@ proxy.ts
 - Nunca commits de `.env.local` ni secretos
 - Listados y detalle de proyectos solo con membership
 - Distinción 401 (sin sesión) vs 403 (sin permiso)
-- Definición, modelo de datos y API spec solo con membership del proyecto
+- Definición, modelo de datos, API y frontend solo con membership del proyecto

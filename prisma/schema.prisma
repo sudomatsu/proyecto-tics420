@@ -45,6 +45,11 @@ enum ApiSpecStatus {
   APPROVED
 }
 
+enum FrontendSpecStatus {
+  DRAFT
+  APPROVED
+}
+
 model User {
   id          String   @id @default(cuid())
   clerkUserId String   @unique
@@ -55,8 +60,9 @@ model User {
   createdProjects   Project[]           @relation("ProjectCreator")
   sentInvitations   ProjectInvitation[] @relation("InvitationSender")
   auditEvents       AuditEvent[]
-  approvedModels    DataModel[]         @relation("DataModelApprover")
-  approvedApiSpecs  ApiSpec[]           @relation("ApiSpecApprover")
+  approvedModels         DataModel[]     @relation("DataModelApprover")
+  approvedApiSpecs       ApiSpec[]       @relation("ApiSpecApprover")
+  approvedFrontendSpecs  FrontendSpec[]  @relation("FrontendSpecApprover")
 
   @@index([email])
 }
@@ -73,9 +79,10 @@ model Project {
   members     ProjectMember[]
   invitations ProjectInvitation[]
   auditEvents AuditEvent[]
-  definition  ProductDefinition?
-  dataModel   DataModel?
-  apiSpec     ApiSpec?
+  definition    ProductDefinition?
+  dataModel     DataModel?
+  apiSpec       ApiSpec?
+  frontendSpec  FrontendSpec?
 }
 
 model ProjectMember {
@@ -185,4 +192,23 @@ model ApiSpec {
 
   project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   approvedBy User?   @relation("ApiSpecApprover", fields: [approvedById], references: [id])
+}
+
+model FrontendSpec {
+  id            String             @id @default(cuid())
+  projectId     String             @unique
+  status        FrontendSpecStatus @default(DRAFT)
+  version       Int                @default(1)
+  explanation   String             @default("")
+  screens       Json               @default("[]")
+  navigations   Json               @default("[]")
+  mockups       Json               @default("[]")
+  actionMatrix  Json               @default("[]")
+  approvedAt    DateTime?
+  approvedById  String?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  approvedBy User?   @relation("FrontendSpecApprover", fields: [approvedById], references: [id])
 }
