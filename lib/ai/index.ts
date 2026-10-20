@@ -1,4 +1,11 @@
-export { isAiConfigured, getAnthropicModel, completeJson, completeText } from "./claude";
+export {
+  isAiConfigured,
+  isAiStageEnabled,
+  getAnthropicModel,
+  completeJson,
+  completeText,
+} from "./claude";
+export { normalizeModifications } from "./modifications";
 export { extractJson, asRecord, asString, asStringArray } from "./parse";
 export { generateDefinitionFromIdea } from "./definition";
 export {

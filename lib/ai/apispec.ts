@@ -10,6 +10,11 @@ import {
 } from "@/lib/apispec/schema";
 import { validateApiSpec } from "@/lib/apispec/validate";
 import { completeJson } from "./claude";
+import {
+  compactDataModel,
+  compactDefinition,
+  toCompactJson,
+} from "./compact";
 import { asRecord, asString } from "./parse";
 import { apiSpecPrompt } from "./prompts";
 
@@ -89,16 +94,18 @@ export function normalizeAiApiSpec(raw: unknown): ApiSpecDocument {
 export async function generateApiSpecWithClaude(
   sections: DefinitionSections,
   dataModel: DataModelDocument,
+  modifications?: string,
 ): Promise<ApiSpecDocument> {
-  // Compact JSON keeps the prompt smaller; API specs are the heaviest stage.
   const prompt = apiSpecPrompt(
-    JSON.stringify(sections),
-    JSON.stringify(dataModel),
+    toCompactJson(compactDefinition(sections)),
+    toCompactJson(compactDataModel(dataModel)),
+    modifications,
   );
   const raw = await completeJson<unknown>({
     ...prompt,
-    maxTokens: 10_000,
-    timeoutMs: 40_000,
+    maxTokens: 4500,
+    timeoutMs: 35_000,
+    label: "apispec",
   });
   const document = normalizeAiApiSpec(raw);
   const issues = validateApiSpec(document, dataModel);

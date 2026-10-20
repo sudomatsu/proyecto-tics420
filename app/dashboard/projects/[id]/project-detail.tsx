@@ -16,7 +16,7 @@ import {
   SecondaryButton,
 } from "@/app/components/ui/page-shell";
 import { PipelineProgress } from "@/app/components/ui/pipeline-progress";
-import { alertError, toastError, toastSuccess } from "@/lib/swal";
+import { alertError, toastError, toastSuccess, withLoading } from "@/lib/swal";
 
 type Member = {
   id: string;
@@ -52,24 +52,36 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
 
   const load = useCallback(async () => {
     try {
-      const [projectRes, auditRes] = await Promise.all([
-        fetch(`/api/projects/${projectId}`),
-        fetch(`/api/projects/${projectId}/audit`),
-      ]);
+      await withLoading(
+        {
+          title: "Cargando proyecto",
+          text: "Obteniendo detalle, miembros y auditoría…",
+        },
+        async () => {
+          const [projectRes, auditRes] = await Promise.all([
+            fetch(`/api/projects/${projectId}`),
+            fetch(`/api/projects/${projectId}/audit`),
+          ]);
 
-      const projectBody = await projectRes.json();
-      if (!projectRes.ok) {
-        throw new Error(projectBody.error ?? "No se pudo cargar el proyecto");
-      }
+          const projectBody = await projectRes.json();
+          if (!projectRes.ok) {
+            throw new Error(
+              projectBody.error ?? "No se pudo cargar el proyecto",
+            );
+          }
 
-      const auditBody = await auditRes.json();
-      if (!auditRes.ok) {
-        throw new Error(auditBody.error ?? "No se pudo cargar la auditoría");
-      }
+          const auditBody = await auditRes.json();
+          if (!auditRes.ok) {
+            throw new Error(
+              auditBody.error ?? "No se pudo cargar la auditoría",
+            );
+          }
 
-      setProject(projectBody.project);
-      setName(projectBody.project.name);
-      setAudit(auditBody.events);
+          setProject(projectBody.project);
+          setName(projectBody.project.name);
+          setAudit(auditBody.events);
+        },
+      );
       setLoadError(null);
     } catch (err) {
       const message =

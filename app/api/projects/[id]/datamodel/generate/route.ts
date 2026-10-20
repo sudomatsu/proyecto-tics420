@@ -6,11 +6,16 @@ export const instant = false;
 
 type RouteContext = { params: Promise<{ id: string }> };
 
-export async function POST(_request: Request, context: RouteContext) {
+export async function POST(request: Request, context: RouteContext) {
   try {
     const { id } = await context.params;
     const user = await ensureUser();
-    const payload = await generateOrRegenerateDataModel(user, id);
+    const body = (await request.json().catch(() => ({}))) as {
+      modifications?: string;
+    };
+    const payload = await generateOrRegenerateDataModel(user, id, {
+      modifications: body.modifications,
+    });
     return jsonOk(payload);
   } catch (error) {
     return jsonError(error);

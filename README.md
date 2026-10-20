@@ -11,7 +11,7 @@ Stack: **Next.js 16**, **Clerk**, **Postgres + Prisma**, **Claude (Anthropic)**.
 - Postgres accesible vía `DATABASE_URL`
 - API key de Anthropic (`ANTHROPIC_API_KEY`) para asistencia LLM
 
-> Claude genera definición desde idea informal y potencia los botones **Generar** (datos, API, frontend, arquitectura). Si Claude falla o la respuesta no valida, se usa el generador determinista. Consistencia y export siguen deterministas.
+> Claude genera definición desde idea informal y potencia **Generar** en datos, API y frontend (modelo Haiku por defecto). Arquitectura usa el catálogo determinista salvo `ANTHROPIC_ENABLE_ARCHITECTURE=1`. Si Claude falla o no valida, hay fallback determinista. Consistencia y export siguen deterministas.
 
 ## Instalación
 
@@ -33,8 +33,19 @@ NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL=/dashboard
 NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL=/dashboard
 DATABASE_URL=postgresql://USER:PASSWORD@HOST:PORT/DATABASE?sslmode=require
 ANTHROPIC_API_KEY=sk-ant-...
-ANTHROPIC_MODEL=claude-sonnet-5-5
+ANTHROPIC_MODEL=claude-haiku-5-5
+# Opcional: Claude en arquitectura (off por defecto; usa catálogo determinista)
+# ANTHROPIC_ENABLE_ARCHITECTURE=1
 ```
+
+### Costo de tokens (Claude)
+
+- Modelo por defecto: **Haiku 5.5** (mucho más barato que Sonnet).
+- Contextos compactados + `max_tokens` bajos por etapa; logs `[ai] … in=… out=…` en el server.
+- Arquitectura: determinista salvo `ANTHROPIC_ENABLE_ARCHITECTURE=1`.
+- Mockups HTML con Claude: solo al pedir “diseñar con Claude” (una pantalla).
+- Para máxima calidad puntual: `ANTHROPIC_MODEL=claude-sonnet-5-5`.
+
 
 Aplica migraciones:
 

@@ -2,13 +2,22 @@
 
 import { Eye, LayoutTemplate, Sparkles, X } from "lucide-react";
 import { AiBadge, useAiStatus } from "@/app/components/ui/ai-badge";
+import { ClaudeModifications } from "@/app/components/ui/claude-modifications";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { StageHeader } from "@/app/components/ui/stage-header";
+import { nextStepHref } from "@/lib/pipeline-next";
 import { renderMockupHtml } from "@/lib/frontend/html-mockup";
 import { toMermaidScreenMap } from "@/lib/frontend/mermaid";
 import type { FrontendSpecDocument } from "@/lib/frontend/schema";
-import { alertError, toastError, toastSuccess, withLoading } from "@/lib/swal";
+import {
+  alertError,
+  confirmGoToNextStep,
+  toastError,
+  toastSuccess,
+  withLoading,
+} from "@/lib/swal";
 
 type Payload = {
   frontendSpec: {
@@ -29,6 +38,8 @@ type Tab = "map" | "mockups" | "matrix";
 
 
 export function FrontendEditor({ projectId }: { projectId: string }) {
+  const router = useRouter();
+  const nextStep = nextStepHref(projectId, "frontend");
   const { configured: aiConfigured } = useAiStatus();
   const [payload, setPayload] = useState<Payload | null>(null);
   const [draft, setDraft] = useState<FrontendSpecDocument | null>(null);
@@ -43,6 +54,8 @@ export function FrontendEditor({ projectId }: { projectId: string }) {
   const [previewScreenId, setPreviewScreenId] = useState<string | null>(null);
   const [previewBlobUrl, setPreviewBlobUrl] = useState<string | null>(null);
   const [designingHtml, setDesigningHtml] = useState<string | null>(null);
+  const [modifications, setModifications] = useState("");
+  const [mockupModifications, setMockupModifications] = useState("");
 
   const applyPayload = useCallback((data: Payload) => {
     setPayload(data);
@@ -51,12 +64,20 @@ export function FrontendEditor({ projectId }: { projectId: string }) {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/projects/${projectId}/frontend`);
-      const body = await res.json();
-      if (!res.ok) {
-        throw new Error(body.error ?? "No se pudo cargar el frontend");
-      }
-      applyPayload(body as Payload);
+      await withLoading(
+        {
+          title: "Cargando frontend",
+          text: "Obteniendo pantallas, mockups y matriz de acciones…",
+        },
+        async () => {
+          const res = await fetch(`/api/projects/${projectId}/frontend`);
+          const body = await res.json();
+          if (!res.ok) {
+            throw new Error(body.error ?? "No se pudo cargar el frontend");
+          }
+          applyPayload(body as Payload);
+        },
+      );
       setLoadError(null);
     } catch (err) {
       const message =
@@ -142,7 +163,13 @@ export function FrontendEditor({ projectId }: { projectId: string }) {
             {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ screenId, useClaude }),
+              body: JSON.stringify({
+                screenId,
+                useClaude,
+                modifications: useClaude
+                  ? mockupModifications.trim() || undefined
+                  : undefined,
+              }),
             },
           );
           const body = await res.json();
@@ -179,7 +206,13 @@ export function FrontendEditor({ projectId }: { projectId: string }) {
         async () => {
           const res = await fetch(
             `/api/projects/${projectId}/frontend/generate`,
-            { method: "POST" },
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                modifications: modifications.trim() || undefined,
+              }),
+            },
           );
           const body = await res.json();
           if (!res.ok) {
@@ -237,6 +270,16 @@ export function FrontendEditor({ projectId }: { projectId: string }) {
         return;
       }
       applyPayload(body as Payload);
+      if (
+        nextStep &&
+        (await confirmGoToNextStep({
+          title: "Frontend aprobado",
+          nextStepLabel: nextStep.label,
+        }))
+      ) {
+        router.push(nextStep.href);
+        return;
+      }
       await toastSuccess("Frontend aprobado");
     } finally {
       setApproving(false);
@@ -323,6 +366,15 @@ export function FrontendEditor({ projectId }: { projectId: string }) {
         </div>
       )}
 
+      {aiConfigured && !locked ? (
+        <ClaudeModifications
+          value={modifications}
+          onChange={setModifications}
+          disabled={generating}
+          placeholder="Ej: agrega pantalla Settings, home tipo dashboard, roles owner/editor…"
+        />
+      ) : null}
+
       <div className="flex flex-wrap gap-3">
         <button
           type="button"
@@ -354,14 +406,14 @@ export function FrontendEditor({ projectId }: { projectId: string }) {
             {reopening ? "Reabriendo…" : "Reabrir para editar"}
           </button>
         )}
-        {locked && (
+        {locked && nextStep ? (
           <Link
-            href={`/dashboard/projects/${projectId}/architecture`}
-            className="rounded-xl border border-teal-600 px-4 py-2 text-sm font-semibold text-teal-700 hover:bg-teal-50 dark:hover:bg-teal-950"
+            href={nextStep.href}
+            className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-600"
           >
-            Continuar a Arquitectura →
+            Siguiente paso: {nextStep.label} →
           </Link>
-        )}
+        ) : null}
       </div>
 
       {draft && payload.frontendSpec && (
@@ -473,6 +525,15 @@ export function FrontendEditor({ projectId }: { projectId: string }) {
                   Abre la vista previa HTML de cada pantalla. Con Claude puedes
                   generar un mockup visual más realista.
                 </p>
+                {aiConfigured && !locked ? (
+                  <ClaudeModifications
+                    className="mt-3"
+                    value={mockupModifications}
+                    onChange={setMockupModifications}
+                    disabled={Boolean(designingHtml)}
+                    placeholder="Ej: estilo más oscuro, tipografía grande, datos de ejemplo de restaurante…"
+                  />
+                ) : null}
               </div>
               <ul className="flex flex-col gap-3">
                 {draft.mockups.map((mockup) => {

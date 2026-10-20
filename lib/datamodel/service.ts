@@ -12,6 +12,7 @@ import {
 import {
   generateDataModelWithClaude,
   isAiConfigured,
+  normalizeModifications,
 } from "@/lib/ai";
 import { generateDataModel } from "./generate";
 import { toMermaidEr } from "./mermaid";
@@ -99,9 +100,11 @@ export async function getDataModel(
 export async function generateOrRegenerateDataModel(
   user: User,
   projectId: string,
+  options?: { modifications?: string },
 ): Promise<DataModelPayload> {
   await assertCanEdit(projectId, user);
   const ctx = await getDefinitionContext(projectId);
+  const modifications = normalizeModifications(options?.modifications);
 
   if (!ctx.definitionReady || !ctx.sections) {
     throw unprocessable(
@@ -119,7 +122,7 @@ export async function generateOrRegenerateDataModel(
   let document: DataModelDocument;
   if (isAiConfigured()) {
     try {
-      document = await generateDataModelWithClaude(ctx.sections);
+      document = await generateDataModelWithClaude(ctx.sections, modifications);
     } catch (err) {
       console.warn(
         "[datamodel] Claude falló, usando generador determinista:",

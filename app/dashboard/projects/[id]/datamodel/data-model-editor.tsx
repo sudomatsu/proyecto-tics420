@@ -2,9 +2,12 @@
 
 import { Database } from "lucide-react";
 import { AiBadge, useAiStatus } from "@/app/components/ui/ai-badge";
+import { ClaudeModifications } from "@/app/components/ui/claude-modifications";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { StageHeader } from "@/app/components/ui/stage-header";
+import { nextStepHref } from "@/lib/pipeline-next";
 import {
   SQL_TYPES,
   type Cardinality,
@@ -13,7 +16,13 @@ import {
   type DataRelation,
   type SqlType,
 } from "@/lib/datamodel/schema";
-import { alertError, toastError, toastSuccess, withLoading } from "@/lib/swal";
+import {
+  alertError,
+  confirmGoToNextStep,
+  toastError,
+  toastSuccess,
+  withLoading,
+} from "@/lib/swal";
 
 type Payload = {
   dataModel: {
@@ -29,6 +38,8 @@ type Payload = {
 
 
 export function DataModelEditor({ projectId }: { projectId: string }) {
+  const router = useRouter();
+  const nextStep = nextStepHref(projectId, "datamodel");
   const { configured: aiConfigured } = useAiStatus();
   const [payload, setPayload] = useState<Payload | null>(null);
   const [draft, setDraft] = useState<DataModelDocument | null>(null);
@@ -38,6 +49,7 @@ export function DataModelEditor({ projectId }: { projectId: string }) {
   const [approving, setApproving] = useState(false);
   const [reopening, setReopening] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [modifications, setModifications] = useState("");
   const diagramRef = useRef<HTMLDivElement>(null);
 
   const applyPayload = useCallback((data: Payload) => {
@@ -47,12 +59,20 @@ export function DataModelEditor({ projectId }: { projectId: string }) {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/projects/${projectId}/datamodel`);
-      const body = await res.json();
-      if (!res.ok) {
-        throw new Error(body.error ?? "No se pudo cargar el modelo");
-      }
-      applyPayload(body as Payload);
+      await withLoading(
+        {
+          title: "Cargando modelo de datos",
+          text: "Obteniendo entidades, relaciones y diagrama…",
+        },
+        async () => {
+          const res = await fetch(`/api/projects/${projectId}/datamodel`);
+          const body = await res.json();
+          if (!res.ok) {
+            throw new Error(body.error ?? "No se pudo cargar el modelo");
+          }
+          applyPayload(body as Payload);
+        },
+      );
       setLoadError(null);
     } catch (err) {
       const message =
@@ -112,7 +132,13 @@ export function DataModelEditor({ projectId }: { projectId: string }) {
         async () => {
           const res = await fetch(
             `/api/projects/${projectId}/datamodel/generate`,
-            { method: "POST" },
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                modifications: modifications.trim() || undefined,
+              }),
+            },
           );
           const body = await res.json();
           if (!res.ok) {
@@ -170,6 +196,16 @@ export function DataModelEditor({ projectId }: { projectId: string }) {
         return;
       }
       applyPayload(body as Payload);
+      if (
+        nextStep &&
+        (await confirmGoToNextStep({
+          title: "Modelo de datos aprobado",
+          nextStepLabel: nextStep.label,
+        }))
+      ) {
+        router.push(nextStep.href);
+        return;
+      }
       await toastSuccess("Modelo aprobado");
     } finally {
       setApproving(false);
@@ -252,6 +288,15 @@ export function DataModelEditor({ projectId }: { projectId: string }) {
         </div>
       )}
 
+      {aiConfigured && !locked ? (
+        <ClaudeModifications
+          value={modifications}
+          onChange={setModifications}
+          disabled={generating}
+          placeholder="Ej: agrega entidad Invoice, quita N:M innecesarias, User debe tener role…"
+        />
+      ) : null}
+
       <div className="flex flex-wrap gap-3">
         <button
           type="button"
@@ -285,14 +330,14 @@ export function DataModelEditor({ projectId }: { projectId: string }) {
             {reopening ? "Reabriendo…" : "Reabrir para editar"}
           </button>
         )}
-        {locked && (
+        {locked && nextStep ? (
           <Link
-            href={`/dashboard/projects/${projectId}/apispec`}
-            className="rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold hover:bg-zinc-100"
+            href={nextStep.href}
+            className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-600"
           >
-            Ir a especificación API
+            Siguiente paso: {nextStep.label} →
           </Link>
-        )}
+        ) : null}
       </div>
 
       {draft && payload.dataModel && (

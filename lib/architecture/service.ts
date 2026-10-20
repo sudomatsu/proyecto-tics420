@@ -17,6 +17,8 @@ import {
 import {
   generateArchitectureWithClaude,
   isAiConfigured,
+  isAiStageEnabled,
+  normalizeModifications,
 } from "@/lib/ai";
 import type { ApiSpecDocument } from "@/lib/apispec/schema";
 import type {
@@ -196,9 +198,11 @@ export async function getArchitectureSpec(
 export async function generateOrRegenerateArchitectureSpec(
   user: User,
   projectId: string,
+  options?: { modifications?: string },
 ): Promise<ArchitectureSpecPayload> {
   await assertCanEdit(projectId, user);
   const ctx = await getContext(projectId);
+  const modifications = normalizeModifications(options?.modifications);
 
   if (!ctx.definitionReady || !ctx.sections) {
     throw unprocessable(
@@ -231,7 +235,14 @@ export async function generateOrRegenerateArchitectureSpec(
   }
 
   let document: ArchitectureSpecDocument;
-  if (isAiConfigured() && ctx.dataModel && ctx.apiSpec && ctx.frontendSpec) {
+  // Architecture Claude regenerates a full 5-option catalog — opt-in (cost).
+  if (
+    isAiConfigured() &&
+    isAiStageEnabled("architecture") &&
+    ctx.dataModel &&
+    ctx.apiSpec &&
+    ctx.frontendSpec
+  ) {
     try {
       const dataDocument: DataModelDocument = {
         explanation: ctx.dataModel.explanation,
@@ -268,6 +279,7 @@ export async function generateOrRegenerateArchitectureSpec(
         dataDocument,
         apiDocument,
         frontendDocument,
+        modifications,
       );
     } catch (err) {
       console.warn(

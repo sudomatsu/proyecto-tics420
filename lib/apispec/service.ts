@@ -17,7 +17,11 @@ import {
   unprocessable,
   validation,
 } from "@/lib/projects/errors";
-import { generateApiSpecWithClaude, isAiConfigured } from "@/lib/ai";
+import {
+  generateApiSpecWithClaude,
+  isAiConfigured,
+  normalizeModifications,
+} from "@/lib/ai";
 import { generateApiSpec } from "./generate";
 import {
   type ApiEndpoint,
@@ -111,7 +115,9 @@ export async function getApiSpec(
 export async function generateOrRegenerateApiSpec(
   user: User,
   projectId: string,
+  options?: { modifications?: string },
 ): Promise<ApiSpecPayload> {
+  const modifications = normalizeModifications(options?.modifications);
   await assertCanEdit(projectId, user);
   const ctx = await getContext(projectId);
 
@@ -139,6 +145,7 @@ export async function generateOrRegenerateApiSpec(
       document = await generateApiSpecWithClaude(
         ctx.sections,
         ctx.dataDocument,
+        modifications,
       );
     } catch (err) {
       console.warn(

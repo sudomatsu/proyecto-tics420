@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/ai/claude", () => ({
   isAiConfigured: vi.fn(() => true),
+  isAiStageEnabled: vi.fn(() => false),
   getAnthropicModel: vi.fn(() => "claude-test"),
   completeJson: vi.fn(),
   completeText: vi.fn(),

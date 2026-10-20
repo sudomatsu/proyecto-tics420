@@ -6,6 +6,7 @@ import { ClaudeMark } from "./claude-mark";
 export function useAiStatus() {
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [model, setModel] = useState<string | null>(null);
+  const [architectureClaude, setArchitectureClaude] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -16,6 +17,7 @@ export function useAiStatus() {
         if (!cancelled) {
           setConfigured(Boolean(body.configured));
           setModel(typeof body.model === "string" ? body.model : null);
+          setArchitectureClaude(Boolean(body.architectureClaude));
         }
       } catch {
         if (!cancelled) setConfigured(false);
@@ -26,7 +28,7 @@ export function useAiStatus() {
     };
   }, []);
 
-  return { configured, model };
+  return { configured, model, architectureClaude };
 }
 
 export function AiBadge({ className = "" }: { className?: string }) {

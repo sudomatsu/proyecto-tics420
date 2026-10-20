@@ -21,6 +21,12 @@ import {
 } from "@/lib/frontend/html-mockup";
 import { validateFrontendSpec } from "@/lib/frontend/validate";
 import { completeJson, completeText } from "./claude";
+import {
+  compactApiSpec,
+  compactDataModel,
+  compactDefinition,
+  toCompactJson,
+} from "./compact";
 import { asRecord, asString } from "./parse";
 import { frontendPrompt, htmlMockupPrompt } from "./prompts";
 
@@ -181,16 +187,19 @@ export async function generateFrontendWithClaude(
   sections: DefinitionSections,
   dataModel: DataModelDocument,
   apiSpec: ApiSpecDocument,
+  modifications?: string,
 ): Promise<FrontendSpecDocument> {
   const prompt = frontendPrompt(
-    JSON.stringify(sections, null, 2),
-    JSON.stringify(dataModel, null, 2),
-    JSON.stringify(apiSpec, null, 2),
+    toCompactJson(compactDefinition(sections)),
+    toCompactJson(compactDataModel(dataModel)),
+    toCompactJson(compactApiSpec(apiSpec)),
+    modifications,
   );
   const raw = await completeJson<unknown>({
     ...prompt,
-    maxTokens: 12_000,
-    timeoutMs: 40_000,
+    maxTokens: 5000,
+    timeoutMs: 35_000,
+    label: "frontend",
   });
   const document = normalizeAiFrontendSpec(raw);
   document.mockups = ensureMockupHtmlPreviews(
@@ -208,26 +217,33 @@ export async function generateHtmlMockupWithClaude(input: {
   productName: string;
   screen: UiScreen;
   mockup: ScreenMockup;
+  modifications?: string;
 }): Promise<string> {
   // No enviar "states": Claude los pintaba como panel de documentación.
   const prompt = htmlMockupPrompt({
-    productName: input.productName,
-    screen: JSON.stringify({
+    productName: input.productName.slice(0, 80),
+    screen: toCompactJson({
       name: input.screen.name,
       route: input.screen.route,
       kind: input.screen.kind,
-      purpose: input.screen.purpose,
+      purpose: (input.screen.purpose || "").slice(0, 120),
       rolesAllowed: input.screen.rolesAllowed,
     }),
-    mockup: JSON.stringify({
+    mockup: toCompactJson({
       title: input.mockup.title,
-      layout: input.mockup.layout,
+      layout: input.mockup.layout.map((b) => ({
+        type: b.type,
+        label: b.label,
+        contents: b.contents.slice(0, 4),
+      })),
     }),
+    modifications: input.modifications,
   });
   const raw = await completeText({
     ...prompt,
-    maxTokens: 6000,
-    timeoutMs: 45_000,
+    maxTokens: 2500,
+    timeoutMs: 30_000,
+    label: "mockup-html",
   });
   const html = extractHtmlDocument(raw);
   if (!html.includes("<") || html.length < 80) {

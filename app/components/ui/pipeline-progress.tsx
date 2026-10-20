@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { withLoading } from "@/lib/swal";
 
 type StageRow = {
   id: string;
@@ -78,29 +79,37 @@ export function PipelineProgress({ projectId }: { projectId: string }) {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/projects/${projectId}/export`);
-      const body = await res.json();
-      if (!res.ok) {
-        setStages([]);
-        return;
-      }
-
-      const base = (body.stages as StageRow[]) ?? [];
-      const exportReady =
-        body.exportArtifact?.status === "GENERATED" &&
-        Boolean(body.exportArtifact?.hasSpecification) &&
-        Boolean(body.exportArtifact?.hasArchitecture);
-
-      setStages([
-        ...base,
+      await withLoading(
         {
-          id: "export",
-          label: "Export",
-          href: `/dashboard/projects/${projectId}/export`,
-          status: body.exportArtifact?.status ?? null,
-          ready: Boolean(exportReady),
+          title: "Cargando avance",
+          text: "Sincronizando etapas del pipeline…",
         },
-      ]);
+        async () => {
+          const res = await fetch(`/api/projects/${projectId}/export`);
+          const body = await res.json();
+          if (!res.ok) {
+            setStages([]);
+            return;
+          }
+
+          const base = (body.stages as StageRow[]) ?? [];
+          const exportReady =
+            body.exportArtifact?.status === "GENERATED" &&
+            Boolean(body.exportArtifact?.hasSpecification) &&
+            Boolean(body.exportArtifact?.hasArchitecture);
+
+          setStages([
+            ...base,
+            {
+              id: "export",
+              label: "Export",
+              href: `/dashboard/projects/${projectId}/export`,
+              status: body.exportArtifact?.status ?? null,
+              ready: Boolean(exportReady),
+            },
+          ]);
+        },
+      );
     } finally {
       setLoading(false);
     }

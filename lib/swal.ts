@@ -59,6 +59,7 @@ export async function confirmAction(opts: {
   title: string;
   text?: string;
   confirmText?: string;
+  cancelText?: string;
 }) {
   const result = await base.fire({
     icon: "question",
@@ -66,13 +67,46 @@ export async function confirmAction(opts: {
     text: opts.text,
     showCancelButton: true,
     confirmButtonText: opts.confirmText ?? "Confirmar",
-    cancelButtonText: "Cancelar",
+    cancelButtonText: opts.cancelText ?? "Cancelar",
   });
   return result.isConfirmed;
 }
 
-/** Bloquea la UI con spinner mientras corre una operación larga (Claude / generate). */
-export function showLoading(opts: { title: string; text?: string }) {
+/**
+ * Tras aprobar / marcar lista: pregunta si ir al siguiente paso del pipeline.
+ */
+export async function confirmGoToNextStep(opts: {
+  /** Ej. "Modelo de datos", "API", "Frontend" */
+  nextStepLabel: string;
+  /** Ej. "Definición marcada como lista" */
+  title?: string;
+}) {
+  const next = opts.nextStepLabel;
+  const result = await base.fire({
+    icon: "success",
+    title: opts.title ?? "Etapa completada",
+    text: `¿Quieres continuar al siguiente paso (${next})?`,
+    showCancelButton: true,
+    confirmButtonText: `Sí, ir a ${next}`,
+    cancelButtonText: "Quedarme aquí",
+  });
+  return result.isConfirmed;
+}
+
+/** Ref-count: nav + página pueden cargar en paralelo sin cerrar el modal antes de tiempo. */
+let loadingDepth = 0;
+
+function clearLoadingTimer() {
+  const popup = Swal.getPopup() as
+    | (HTMLElement & { __loadingTimer?: number })
+    | null;
+  if (popup?.__loadingTimer) {
+    window.clearInterval(popup.__loadingTimer);
+    popup.__loadingTimer = undefined;
+  }
+}
+
+function openLoadingModal(opts: { title: string; text?: string }) {
   const baseText = opts.text ?? "Esto puede tardar unos segundos…";
   void base.fire({
     title: opts.title,
@@ -104,18 +138,32 @@ export function showLoading(opts: { title: string; text?: string }) {
       }
     },
     willClose: () => {
-      const popup = Swal.getPopup() as
-        | (HTMLElement & { __loadingTimer?: number })
-        | null;
-      if (popup?.__loadingTimer) {
-        window.clearInterval(popup.__loadingTimer);
-      }
+      clearLoadingTimer();
     },
   });
 }
 
-export function closeLoading() {
+/** Bloquea la UI con spinner (soporta cargas anidadas / en paralelo). */
+export function showLoading(opts: { title: string; text?: string }) {
+  loadingDepth += 1;
+  if (loadingDepth === 1) {
+    openLoadingModal(opts);
+    return;
+  }
   if (Swal.isVisible()) {
+    const baseText = opts.text ?? "Esto puede tardar unos segundos…";
+    Swal.update({
+      title: opts.title,
+      html: `<p class="swal-loading-text">${baseText}</p>`,
+    });
+    Swal.showLoading();
+  }
+}
+
+export function closeLoading() {
+  loadingDepth = Math.max(0, loadingDepth - 1);
+  if (loadingDepth === 0 && Swal.isVisible()) {
+    clearLoadingTimer();
     Swal.close();
   }
 }

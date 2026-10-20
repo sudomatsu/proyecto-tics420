@@ -22,6 +22,7 @@ import {
   generateFrontendWithClaude,
   generateHtmlMockupWithClaude,
   isAiConfigured,
+  normalizeModifications,
 } from "@/lib/ai";
 import { generateFrontendSpec } from "./generate";
 import {
@@ -152,7 +153,9 @@ export async function getFrontendSpec(
 export async function generateOrRegenerateFrontendSpec(
   user: User,
   projectId: string,
+  options?: { modifications?: string },
 ): Promise<FrontendSpecPayload> {
+  const modifications = normalizeModifications(options?.modifications);
   await assertCanEdit(projectId, user);
   const ctx = await getContext(projectId);
 
@@ -188,6 +191,7 @@ export async function generateOrRegenerateFrontendSpec(
         ctx.sections,
         ctx.dataDocument,
         ctx.apiDocument,
+        modifications,
       );
     } catch (err) {
       console.warn(
@@ -458,8 +462,9 @@ export async function enrichMockupHtmlPreview(
   user: User,
   projectId: string,
   screenId: string,
-  options?: { useClaude?: boolean },
+  options?: { useClaude?: boolean; modifications?: string },
 ): Promise<FrontendSpecPayload> {
+  const modifications = normalizeModifications(options?.modifications);
   await assertCanEdit(projectId, user);
   const ctx = await getContext(projectId);
 
@@ -507,6 +512,7 @@ export async function enrichMockupHtmlPreview(
         productName,
         screen: safeScreen,
         mockup,
+        modifications,
       });
       source = "claude";
     } catch (err) {

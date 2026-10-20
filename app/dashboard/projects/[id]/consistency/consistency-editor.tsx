@@ -2,10 +2,18 @@
 
 import { CheckCheck } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { StageHeader } from "@/app/components/ui/stage-header";
 import type { ConsistencyDocument } from "@/lib/consistency/schema";
-import { alertError, toastError, toastSuccess, withLoading } from "@/lib/swal";
+import { nextStepHref } from "@/lib/pipeline-next";
+import {
+  alertError,
+  confirmGoToNextStep,
+  toastError,
+  toastSuccess,
+  withLoading,
+} from "@/lib/swal";
 
 type Payload = {
   consistencyReport: {
@@ -24,6 +32,8 @@ type Payload = {
 
 
 export function ConsistencyEditor({ projectId }: { projectId: string }) {
+  const router = useRouter();
+  const nextStep = nextStepHref(projectId, "consistency");
   const [payload, setPayload] = useState<Payload | null>(null);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
@@ -41,12 +51,22 @@ export function ConsistencyEditor({ projectId }: { projectId: string }) {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/projects/${projectId}/consistency`);
-      const body = await res.json();
-      if (!res.ok) {
-        throw new Error(body.error ?? "No se pudo cargar la consistencia");
-      }
-      applyPayload(body as Payload);
+      await withLoading(
+        {
+          title: "Cargando consistencia",
+          text: "Obteniendo hallazgos y estado del reporte…",
+        },
+        async () => {
+          const res = await fetch(`/api/projects/${projectId}/consistency`);
+          const body = await res.json();
+          if (!res.ok) {
+            throw new Error(
+              body.error ?? "No se pudo cargar la consistencia",
+            );
+          }
+          applyPayload(body as Payload);
+        },
+      );
       setLoadError(null);
     } catch (err) {
       const message =
@@ -150,6 +170,16 @@ export function ConsistencyEditor({ projectId }: { projectId: string }) {
         return;
       }
       applyPayload(body as Payload);
+      if (
+        nextStep &&
+        (await confirmGoToNextStep({
+          title: "Consistencia aprobada",
+          nextStepLabel: nextStep.label,
+        }))
+      ) {
+        router.push(nextStep.href);
+        return;
+      }
       await toastSuccess("Consistencia PASSED");
     } finally {
       setApproving(false);
@@ -252,14 +282,14 @@ export function ConsistencyEditor({ projectId }: { projectId: string }) {
             {reopening ? "Reabriendo…" : "Reabrir"}
           </button>
         )}
-        {locked && (
+        {locked && nextStep ? (
           <Link
-            href={`/dashboard/projects/${projectId}/export`}
-            className="rounded-xl border border-teal-600 px-4 py-2 text-sm font-semibold text-teal-700 hover:bg-teal-50 dark:hover:bg-teal-950"
+            href={nextStep.href}
+            className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-600"
           >
-            Continuar a Exportación →
+            Siguiente paso: {nextStep.label} →
           </Link>
-        )}
+        ) : null}
       </div>
 
       {payload.document && (

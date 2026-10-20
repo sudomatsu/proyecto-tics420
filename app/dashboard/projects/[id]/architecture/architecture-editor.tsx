@@ -2,15 +2,24 @@
 
 import { Boxes } from "lucide-react";
 import { AiBadge, useAiStatus } from "@/app/components/ui/ai-badge";
+import { ClaudeModifications } from "@/app/components/ui/claude-modifications";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { StageHeader } from "@/app/components/ui/stage-header";
+import { nextStepHref } from "@/lib/pipeline-next";
 import { toMermaidComponents } from "@/lib/architecture/mermaid";
 import type {
   ArchitectureOptionId,
   ArchitectureSpecDocument,
 } from "@/lib/architecture/schema";
-import { alertError, toastError, toastSuccess, withLoading } from "@/lib/swal";
+import {
+  alertError,
+  confirmGoToNextStep,
+  toastError,
+  toastSuccess,
+  withLoading,
+} from "@/lib/swal";
 
 type Payload = {
   architectureSpec: {
@@ -33,7 +42,9 @@ type Tab = "catalog" | "stack" | "ops";
 
 
 export function ArchitectureEditor({ projectId }: { projectId: string }) {
-  const { configured: aiConfigured } = useAiStatus();
+  const router = useRouter();
+  const nextStep = nextStepHref(projectId, "architecture");
+  const { configured: aiConfigured, architectureClaude } = useAiStatus();
   const [payload, setPayload] = useState<Payload | null>(null);
   const [draft, setDraft] = useState<ArchitectureSpecDocument | null>(null);
   const [loading, setLoading] = useState(true);
@@ -43,6 +54,7 @@ export function ArchitectureEditor({ projectId }: { projectId: string }) {
   const [reopening, setReopening] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("catalog");
+  const [modifications, setModifications] = useState("");
 
   const applyPayload = useCallback((data: Payload) => {
     setPayload(data);
@@ -51,12 +63,22 @@ export function ArchitectureEditor({ projectId }: { projectId: string }) {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/projects/${projectId}/architecture`);
-      const body = await res.json();
-      if (!res.ok) {
-        throw new Error(body.error ?? "No se pudo cargar la arquitectura");
-      }
-      applyPayload(body as Payload);
+      await withLoading(
+        {
+          title: "Cargando arquitectura",
+          text: "Obteniendo catálogo, stack y seguridad…",
+        },
+        async () => {
+          const res = await fetch(`/api/projects/${projectId}/architecture`);
+          const body = await res.json();
+          if (!res.ok) {
+            throw new Error(
+              body.error ?? "No se pudo cargar la arquitectura",
+            );
+          }
+          applyPayload(body as Payload);
+        },
+      );
       setLoadError(null);
     } catch (err) {
       const message =
@@ -99,7 +121,13 @@ export function ArchitectureEditor({ projectId }: { projectId: string }) {
         async () => {
           const res = await fetch(
             `/api/projects/${projectId}/architecture/generate`,
-            { method: "POST" },
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                modifications: modifications.trim() || undefined,
+              }),
+            },
           );
           const body = await res.json();
           if (!res.ok) {
@@ -183,6 +211,16 @@ export function ArchitectureEditor({ projectId }: { projectId: string }) {
         return;
       }
       applyPayload(body as Payload);
+      if (
+        nextStep &&
+        (await confirmGoToNextStep({
+          title: "Arquitectura aprobada",
+          nextStepLabel: nextStep.label,
+        }))
+      ) {
+        router.push(nextStep.href);
+        return;
+      }
       await toastSuccess("Arquitectura aprobada");
     } finally {
       setApproving(false);
@@ -254,6 +292,15 @@ export function ArchitectureEditor({ projectId }: { projectId: string }) {
         </div>
       )}
 
+      {aiConfigured && architectureClaude && !locked ? (
+        <ClaudeModifications
+          value={modifications}
+          onChange={setModifications}
+          disabled={generating}
+          placeholder="Ej: prefiero spa-api-pg, usa Redis, sin microservicios…"
+        />
+      ) : null}
+
       <div className="flex flex-wrap gap-3">
         <button
           type="button"
@@ -263,7 +310,7 @@ export function ArchitectureEditor({ projectId }: { projectId: string }) {
         >
           {generating
             ? "Generando…"
-            : `${payload.architectureSpec ? "Regenerar arquitectura" : "Generar arquitectura"}${aiConfigured ? " · Claude" : ""}`}
+            : `${payload.architectureSpec ? "Regenerar arquitectura" : "Generar arquitectura"}${architectureClaude ? " · Claude" : ""}`}
         </button>
         {payload.architectureSpec && !locked && (
           <button
@@ -285,14 +332,14 @@ export function ArchitectureEditor({ projectId }: { projectId: string }) {
             {reopening ? "Reabriendo…" : "Reabrir para editar"}
           </button>
         )}
-        {locked && (
+        {locked && nextStep ? (
           <Link
-            href={`/dashboard/projects/${projectId}/consistency`}
-            className="rounded-xl border border-teal-600 px-4 py-2 text-sm font-semibold text-teal-700 hover:bg-teal-50 dark:hover:bg-teal-950"
+            href={nextStep.href}
+            className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-600"
           >
-            Continuar a Consistencia →
+            Siguiente paso: {nextStep.label} →
           </Link>
-        )}
+        ) : null}
       </div>
 
       {draft && payload.architectureSpec && (

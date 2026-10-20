@@ -6,7 +6,11 @@ import type {
 import { Prisma } from "@/generated/prisma/client";
 import { prisma, runTransaction } from "@/lib/db";
 import { assertCanEdit, assertCanView } from "@/lib/projects/access";
-import { generateDefinitionFromIdea, isAiConfigured } from "@/lib/ai";
+import {
+  generateDefinitionFromIdea,
+  isAiConfigured,
+  normalizeModifications,
+} from "@/lib/ai";
 import {
   conflict,
   notFound,
@@ -155,6 +159,7 @@ export async function assistDefinitionWithClaude(
   projectId: string,
   idea: string,
   version: number,
+  modifications?: string,
 ): Promise<DefinitionPayload> {
   await assertCanEdit(projectId, user);
 
@@ -174,7 +179,10 @@ export async function assistDefinitionWithClaude(
 
   let sections: DefinitionSections;
   try {
-    sections = await generateDefinitionFromIdea(trimmed);
+    sections = await generateDefinitionFromIdea(
+      trimmed,
+      normalizeModifications(modifications),
+    );
   } catch (err) {
     throw validation(
       err instanceof Error

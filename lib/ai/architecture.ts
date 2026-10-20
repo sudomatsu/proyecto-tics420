@@ -14,6 +14,13 @@ import {
 } from "@/lib/architecture/schema";
 import { validateArchitectureSpec } from "@/lib/architecture/validate";
 import { completeJson } from "./claude";
+import {
+  compactApiSpec,
+  compactDataModel,
+  compactDefinition,
+  compactFrontend,
+  toCompactJson,
+} from "./compact";
 import { asRecord, asString, asStringArray } from "./parse";
 import { architecturePrompt } from "./prompts";
 
@@ -155,22 +162,21 @@ export async function generateArchitectureWithClaude(
   dataModel: DataModelDocument,
   apiSpec: ApiSpecDocument,
   frontend: FrontendSpecDocument,
+  modifications?: string,
 ): Promise<ArchitectureSpecDocument> {
   const prompt = architecturePrompt(
-    JSON.stringify(sections, null, 2),
-    JSON.stringify(dataModel, null, 2),
-    JSON.stringify(apiSpec, null, 2),
-    JSON.stringify(
-      {
-        explanation: frontend.explanation,
-        screens: frontend.screens,
-        actionMatrix: frontend.actionMatrix,
-      },
-      null,
-      2,
-    ),
+    toCompactJson(compactDefinition(sections)),
+    toCompactJson(compactDataModel(dataModel)),
+    toCompactJson(compactApiSpec(apiSpec)),
+    toCompactJson(compactFrontend(frontend)),
+    modifications,
   );
-  const raw = await completeJson<unknown>({ ...prompt, maxTokens: 12_000 });
+  const raw = await completeJson<unknown>({
+    ...prompt,
+    maxTokens: 4000,
+    timeoutMs: 35_000,
+    label: "architecture",
+  });
   const document = normalizeAiArchitectureSpec(raw);
   const issues = validateArchitectureSpec(document);
   if (issues.length > 0) {

@@ -14,6 +14,7 @@ export async function POST(request: Request, context: RouteContext) {
     const body = (await request.json().catch(() => ({}))) as {
       screenId?: string;
       useClaude?: boolean;
+      modifications?: string;
     };
     if (!body.screenId?.trim()) {
       throw validation("screenId es requerido");
@@ -22,7 +23,7 @@ export async function POST(request: Request, context: RouteContext) {
       user,
       id,
       body.screenId.trim(),
-      { useClaude: body.useClaude },
+      { useClaude: body.useClaude, modifications: body.modifications },
     );
     return jsonOk(payload);
   } catch (error) {

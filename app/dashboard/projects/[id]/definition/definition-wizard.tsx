@@ -10,12 +10,21 @@ import {
   Sparkles,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AiBadge, useAiStatus } from "@/app/components/ui/ai-badge";
+import { ClaudeModifications } from "@/app/components/ui/claude-modifications";
 import { StageHeader } from "@/app/components/ui/stage-header";
 import { GuidedDefinitionForm } from "./guided-fields";
 import type { DefinitionSections } from "@/lib/definition/schema";
-import { alertError, toastError, toastSuccess, withLoading } from "@/lib/swal";
+import { nextStepHref } from "@/lib/pipeline-next";
+import {
+  alertError,
+  confirmGoToNextStep,
+  toastError,
+  toastSuccess,
+  withLoading,
+} from "@/lib/swal";
 
 type Blocker = {
   id: string;
@@ -44,6 +53,8 @@ type DefinitionResponse = {
 };
 
 export function DefinitionWizard({ projectId }: { projectId: string }) {
+  const router = useRouter();
+  const nextStep = nextStepHref(projectId, "definition");
   const [payload, setPayload] = useState<DefinitionResponse | null>(null);
   const [draft, setDraft] = useState<DefinitionSections | null>(null);
   const [loading, setLoading] = useState(true);
@@ -55,6 +66,7 @@ export function DefinitionWizard({ projectId }: { projectId: string }) {
   );
   const [loadError, setLoadError] = useState<string | null>(null);
   const [idea, setIdea] = useState("");
+  const [modifications, setModifications] = useState("");
   const [assisting, setAssisting] = useState(false);
   const [claudeOpen, setClaudeOpen] = useState(true);
   const [blockerIndex, setBlockerIndex] = useState(0);
@@ -68,12 +80,20 @@ export function DefinitionWizard({ projectId }: { projectId: string }) {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/projects/${projectId}/definition`);
-      const body = await res.json();
-      if (!res.ok) {
-        throw new Error(body.error ?? "No se pudo cargar la definición");
-      }
-      applyPayload(body as DefinitionResponse);
+      await withLoading(
+        {
+          title: "Cargando definición",
+          text: "Obteniendo secciones, bloqueos y estado…",
+        },
+        async () => {
+          const res = await fetch(`/api/projects/${projectId}/definition`);
+          const body = await res.json();
+          if (!res.ok) {
+            throw new Error(body.error ?? "No se pudo cargar la definición");
+          }
+          applyPayload(body as DefinitionResponse);
+        },
+      );
       setLoadError(null);
     } catch (err) {
       const message =
@@ -118,6 +138,7 @@ export function DefinitionWizard({ projectId }: { projectId: string }) {
               body: JSON.stringify({
                 idea,
                 version: payload.definition.version,
+                modifications: modifications.trim() || undefined,
               }),
             },
           );
@@ -194,6 +215,16 @@ export function DefinitionWizard({ projectId }: { projectId: string }) {
         return;
       }
       applyPayload(body as DefinitionResponse);
+      if (
+        nextStep &&
+        (await confirmGoToNextStep({
+          title: "Definición marcada como lista",
+          nextStepLabel: nextStep.label,
+        }))
+      ) {
+        router.push(nextStep.href);
+        return;
+      }
       await toastSuccess("Definición marcada como lista");
     } finally {
       setMarking(false);
@@ -287,6 +318,13 @@ export function DefinitionWizard({ projectId }: { projectId: string }) {
               rows={3}
               placeholder="Ej: Una app para que equipos pequeños conviertan ideas en especificaciones…"
               className="ui-focus mt-3 w-full rounded-xl border border-teal-200 bg-white px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 disabled:opacity-60"
+            />
+            <ClaudeModifications
+              className="mt-3"
+              value={modifications}
+              onChange={setModifications}
+              disabled={assisting || saving}
+              placeholder="Ej: enfócate en B2B, excluye facturación, usuarios = founder y developer…"
             />
             <button
               type="button"
@@ -485,12 +523,12 @@ export function DefinitionWizard({ projectId }: { projectId: string }) {
                 ? "Marcando…"
                 : "Marcar lista"}
           </button>
-          {payload.definition.status === "READY" ? (
+          {payload.definition.status === "READY" && nextStep ? (
             <Link
-              href={`/dashboard/projects/${projectId}/datamodel`}
-              className="ui-focus rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+              href={nextStep.href}
+              className="ui-focus rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-600"
             >
-              Ir a datos →
+              Siguiente paso: {nextStep.label} →
             </Link>
           ) : null}
         </div>

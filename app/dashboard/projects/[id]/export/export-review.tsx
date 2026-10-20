@@ -25,12 +25,20 @@ export function ExportReview({ projectId }: { projectId: string }) {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/projects/${projectId}/export`);
-      const body = await res.json();
-      if (!res.ok) {
-        throw new Error(body.error ?? "No se pudo cargar la revisión");
-      }
-      setPayload(body as ExportReviewPayload);
+      await withLoading(
+        {
+          title: "Cargando exportación",
+          text: "Revisando gate del pipeline y artefactos…",
+        },
+        async () => {
+          const res = await fetch(`/api/projects/${projectId}/export`);
+          const body = await res.json();
+          if (!res.ok) {
+            throw new Error(body.error ?? "No se pudo cargar la revisión");
+          }
+          setPayload(body as ExportReviewPayload);
+        },
+      );
       setLoadError(null);
     } catch (err) {
       const message =

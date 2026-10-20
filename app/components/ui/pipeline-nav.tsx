@@ -14,6 +14,7 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { withLoading } from "@/lib/swal";
 
 const STAGES: {
   slug: string;
@@ -38,32 +39,44 @@ export function PipelineNav({ projectId }: { projectId: string }) {
   const pathname = usePathname();
   const base = `/dashboard/projects/${projectId}`;
   const [mounted, setMounted] = useState(false);
+  const [statesReady, setStatesReady] = useState(false);
   const [states, setStates] = useState<Record<string, StageState>>({});
 
   const load = useCallback(async () => {
+    setStatesReady(false);
     try {
-      const res = await fetch(`/api/projects/${projectId}/export`);
-      const body = await res.json();
-      if (!res.ok) return;
+      await withLoading(
+        {
+          title: "Cargando pipeline",
+          text: "Sincronizando el estado de cada etapa…",
+        },
+        async () => {
+          const res = await fetch(`/api/projects/${projectId}/export`);
+          const body = await res.json();
+          if (!res.ok) return;
 
-      const next: Record<string, StageState> = {};
-      for (const stage of body.stages ?? []) {
-        next[stage.id] = {
-          status: stage.status ?? null,
-          ready: Boolean(stage.ready),
-        };
-      }
-      next.export = {
-        status: body.exportArtifact?.status ?? null,
-        ready: Boolean(
-          body.exportArtifact?.status === "GENERATED" &&
-            body.exportArtifact?.hasSpecification &&
-            body.exportArtifact?.hasArchitecture,
-        ),
-      };
-      setStates(next);
+          const next: Record<string, StageState> = {};
+          for (const stage of body.stages ?? []) {
+            next[stage.id] = {
+              status: stage.status ?? null,
+              ready: Boolean(stage.ready),
+            };
+          }
+          next.export = {
+            status: body.exportArtifact?.status ?? null,
+            ready: Boolean(
+              body.exportArtifact?.status === "GENERATED" &&
+                body.exportArtifact?.hasSpecification &&
+                body.exportArtifact?.hasArchitecture,
+            ),
+          };
+          setStates(next);
+        },
+      );
     } catch {
       // nav usable sin estados
+    } finally {
+      setStatesReady(true);
     }
   }, [projectId]);
 
@@ -76,11 +89,13 @@ export function PipelineNav({ projectId }: { projectId: string }) {
     void load();
   }, [mounted, load, pathname]);
 
+  const statusKnown = mounted && statesReady;
+
   const currentIndex = useMemo(() => {
-    if (!mounted) return -1;
+    if (!statusKnown) return -1;
     const idx = STAGES.findIndex((s) => !states[s.slug]?.ready);
     return idx === -1 ? STAGES.length : idx;
-  }, [mounted, states]);
+  }, [statusKnown, states]);
 
   const doneCount = useMemo(
     () => STAGES.filter((s) => states[s.slug]?.ready).length,
@@ -96,32 +111,35 @@ export function PipelineNav({ projectId }: { projectId: string }) {
         <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-teal-700">
           Pipeline del proyecto
         </p>
-        {mounted ? (
+        {statusKnown ? (
           <p className="text-xs font-medium tabular-nums text-slate-500">
             {doneCount}/{STAGES.length} listas
           </p>
-        ) : null}
+        ) : (
+          <p className="text-xs font-medium text-slate-400">Cargando…</p>
+        )}
       </div>
       <ol className="grid grid-cols-2 gap-1.5 p-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
         {STAGES.map((stage, index) => {
           const href = `${base}/${stage.slug}`;
           const active =
             pathname === href || Boolean(pathname?.startsWith(`${href}/`));
-          const state = mounted ? states[stage.slug] : undefined;
+          const state = statusKnown ? states[stage.slug] : undefined;
           const ready = Boolean(state?.ready);
-          const isCurrent = mounted && !ready && index === currentIndex;
+          const isCurrent = statusKnown && !ready && index === currentIndex;
           const hasDraft = Boolean(state?.status) && !ready;
           const Icon = stage.icon;
 
           let tone: "active" | "done" | "current" | "draft" | "pending" =
             "pending";
           if (active) tone = "active";
+          else if (!statusKnown) tone = "pending";
           else if (ready) tone = "done";
           else if (isCurrent) tone = "current";
           else if (hasDraft) tone = "draft";
 
-          const statusLabel = !mounted
-            ? `Paso ${index + 1}`
+          const statusLabel = !statusKnown
+            ? "…"
             : ready
               ? "Listo"
               : isCurrent
@@ -130,8 +148,8 @@ export function PipelineNav({ projectId }: { projectId: string }) {
                   ? state?.status ?? "Draft"
                   : "Pendiente";
 
-          const title = !mounted
-            ? stage.label
+          const title = !statusKnown
+            ? `${stage.label}: cargando estado`
             : ready
               ? `${stage.label}: completado (${state?.status ?? "OK"})`
               : isCurrent

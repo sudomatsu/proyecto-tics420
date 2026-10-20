@@ -18,14 +18,20 @@ const EDGE_KEYS: EdgeCaseKey[] = [
 
 export async function generateDefinitionFromIdea(
   idea: string,
+  modifications?: string,
 ): Promise<DefinitionSections> {
   const trimmed = idea.trim();
   if (trimmed.length < 20) {
     throw new Error("La idea debe tener al menos 20 caracteres");
   }
 
-  const prompt = definitionFromIdeaPrompt(trimmed);
-  const raw = await completeJson<unknown>(prompt);
+  const prompt = definitionFromIdeaPrompt(trimmed, modifications);
+  const raw = await completeJson<unknown>({
+    ...prompt,
+    maxTokens: 3000,
+    timeoutMs: 35_000,
+    label: "definition",
+  });
   const obj = asRecord(raw);
 
   const esMulti =

@@ -10,6 +10,7 @@ import {
 } from "@/lib/datamodel/schema";
 import { validateDataModel } from "@/lib/datamodel/validate";
 import { completeJson } from "./claude";
+import { compactDefinition, toCompactJson } from "./compact";
 import { asRecord, asString } from "./parse";
 import { dataModelPrompt } from "./prompts";
 
@@ -85,9 +86,18 @@ export function normalizeAiDataModel(raw: unknown): DataModelDocument {
 
 export async function generateDataModelWithClaude(
   sections: DefinitionSections,
+  modifications?: string,
 ): Promise<DataModelDocument> {
-  const prompt = dataModelPrompt(JSON.stringify(sections));
-  const raw = await completeJson<unknown>({ ...prompt, timeoutMs: 40_000 });
+  const prompt = dataModelPrompt(
+    toCompactJson(compactDefinition(sections)),
+    modifications,
+  );
+  const raw = await completeJson<unknown>({
+    ...prompt,
+    maxTokens: 3500,
+    timeoutMs: 35_000,
+    label: "datamodel",
+  });
   const document = normalizeAiDataModel(raw);
   const issues = validateDataModel(document);
   if (issues.length > 0) {

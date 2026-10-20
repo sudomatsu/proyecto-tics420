@@ -2,9 +2,12 @@
 
 import { ChevronDown, ChevronRight, Lock, Network, Shield } from "lucide-react";
 import { AiBadge, useAiStatus } from "@/app/components/ui/ai-badge";
+import { ClaudeModifications } from "@/app/components/ui/claude-modifications";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { StageHeader } from "@/app/components/ui/stage-header";
+import { nextStepHref } from "@/lib/pipeline-next";
 import {
   formatApiBody,
   methodTone,
@@ -16,7 +19,13 @@ import {
   type ApiSpecDocument,
   type HttpMethod,
 } from "@/lib/apispec/schema";
-import { alertError, toastError, toastSuccess, withLoading } from "@/lib/swal";
+import {
+  alertError,
+  confirmGoToNextStep,
+  toastError,
+  toastSuccess,
+  withLoading,
+} from "@/lib/swal";
 
 type Payload = {
   apiSpec: {
@@ -33,6 +42,8 @@ type Payload = {
 
 
 export function ApiSpecEditor({ projectId }: { projectId: string }) {
+  const router = useRouter();
+  const nextStep = nextStepHref(projectId, "apispec");
   const { configured: aiConfigured } = useAiStatus();
   const [payload, setPayload] = useState<Payload | null>(null);
   const [draft, setDraft] = useState<ApiSpecDocument | null>(null);
@@ -43,6 +54,7 @@ export function ApiSpecEditor({ projectId }: { projectId: string }) {
   const [approving, setApproving] = useState(false);
   const [reopening, setReopening] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [modifications, setModifications] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -64,12 +76,22 @@ export function ApiSpecEditor({ projectId }: { projectId: string }) {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/projects/${projectId}/apispec`);
-      const body = await res.json();
-      if (!res.ok) {
-        throw new Error(body.error ?? "No se pudo cargar la especificación");
-      }
-      applyPayload(body as Payload);
+      await withLoading(
+        {
+          title: "Cargando especificación API",
+          text: "Obteniendo endpoints y ejemplos…",
+        },
+        async () => {
+          const res = await fetch(`/api/projects/${projectId}/apispec`);
+          const body = await res.json();
+          if (!res.ok) {
+            throw new Error(
+              body.error ?? "No se pudo cargar la especificación",
+            );
+          }
+          applyPayload(body as Payload);
+        },
+      );
       setLoadError(null);
     } catch (err) {
       const message =
@@ -102,7 +124,13 @@ export function ApiSpecEditor({ projectId }: { projectId: string }) {
         async () => {
           const res = await fetch(
             `/api/projects/${projectId}/apispec/generate`,
-            { method: "POST" },
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                modifications: modifications.trim() || undefined,
+              }),
+            },
           );
           let body: { error?: string } & Partial<Payload>;
           try {
@@ -167,6 +195,16 @@ export function ApiSpecEditor({ projectId }: { projectId: string }) {
         return;
       }
       applyPayload(body as Payload);
+      if (
+        nextStep &&
+        (await confirmGoToNextStep({
+          title: "API aprobada",
+          nextStepLabel: nextStep.label,
+        }))
+      ) {
+        router.push(nextStep.href);
+        return;
+      }
       await toastSuccess("API aprobada");
     } finally {
       setApproving(false);
@@ -250,6 +288,15 @@ export function ApiSpecEditor({ projectId }: { projectId: string }) {
         </div>
       )}
 
+      {aiConfigured && !locked ? (
+        <ClaudeModifications
+          value={modifications}
+          onChange={setModifications}
+          disabled={generating}
+          placeholder="Ej: agrega PATCH /api/projects/:id, quita endpoints de billing, auth obligatorio en todo…"
+        />
+      ) : null}
+
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
@@ -281,14 +328,14 @@ export function ApiSpecEditor({ projectId }: { projectId: string }) {
             {reopening ? "Reabriendo…" : "Reabrir para editar"}
           </button>
         )}
-        {locked && (
+        {locked && nextStep ? (
           <Link
-            href={`/dashboard/projects/${projectId}/frontend`}
-            className="rounded-xl border border-teal-600 px-4 py-2 text-sm font-semibold text-teal-700 hover:bg-teal-50 dark:hover:bg-teal-950"
+            href={nextStep.href}
+            className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-600"
           >
-            Continuar a Frontend →
+            Siguiente paso: {nextStep.label} →
           </Link>
-        )}
+        ) : null}
       </div>
 
       {draft && payload.apiSpec && (

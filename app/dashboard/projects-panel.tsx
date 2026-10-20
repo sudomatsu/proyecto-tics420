@@ -14,7 +14,7 @@ import {
   Panel,
   PrimaryButton,
 } from "@/app/components/ui/page-shell";
-import { alertError, toastError, toastSuccess } from "@/lib/swal";
+import { alertError, toastError, toastSuccess, withLoading } from "@/lib/swal";
 
 type ProjectRow = {
   id: string;
@@ -41,24 +41,36 @@ export function ProjectsPanel() {
 
   const load = useCallback(async () => {
     try {
-      const [projectsRes, invitationsRes] = await Promise.all([
-        fetch("/api/projects"),
-        fetch("/api/invitations"),
-      ]);
+      await withLoading(
+        {
+          title: "Cargando dashboard",
+          text: "Obteniendo proyectos e invitaciones…",
+        },
+        async () => {
+          const [projectsRes, invitationsRes] = await Promise.all([
+            fetch("/api/projects"),
+            fetch("/api/invitations"),
+          ]);
 
-      if (!projectsRes.ok) {
-        const body = await projectsRes.json();
-        throw new Error(body.error ?? "No se pudieron cargar los proyectos");
-      }
-      if (!invitationsRes.ok) {
-        const body = await invitationsRes.json();
-        throw new Error(body.error ?? "No se pudieron cargar invitaciones");
-      }
+          if (!projectsRes.ok) {
+            const body = await projectsRes.json();
+            throw new Error(
+              body.error ?? "No se pudieron cargar los proyectos",
+            );
+          }
+          if (!invitationsRes.ok) {
+            const body = await invitationsRes.json();
+            throw new Error(
+              body.error ?? "No se pudieron cargar invitaciones",
+            );
+          }
 
-      const projectsBody = await projectsRes.json();
-      const invitationsBody = await invitationsRes.json();
-      setProjects(projectsBody.projects);
-      setInvitations(invitationsBody.invitations);
+          const projectsBody = await projectsRes.json();
+          const invitationsBody = await invitationsRes.json();
+          setProjects(projectsBody.projects);
+          setInvitations(invitationsBody.invitations);
+        },
+      );
     } catch (err) {
       await alertError(
         "Error al cargar",

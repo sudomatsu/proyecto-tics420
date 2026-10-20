@@ -13,12 +13,14 @@ export async function POST(request: Request, context: RouteContext) {
     const body = (await request.json()) as {
       idea?: string;
       version?: number;
+      modifications?: string;
     };
     const payload = await assistDefinitionWithClaude(
       user,
       id,
       body.idea ?? "",
       body.version ?? 0,
+      body.modifications,
     );
     return jsonOk(payload);
   } catch (error) {
