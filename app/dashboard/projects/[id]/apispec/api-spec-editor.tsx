@@ -262,6 +262,14 @@ export function ApiSpecEditor({ projectId }: { projectId: string }) {
             {reopening ? "Reabriendo…" : "Reabrir para editar"}
           </button>
         )}
+        {locked && (
+          <Link
+            href={`/dashboard/projects/${projectId}/frontend`}
+            className="rounded-xl border border-teal-600 px-4 py-2 text-sm font-semibold text-teal-700 hover:bg-teal-50 dark:text-teal-400 dark:hover:bg-teal-950"
+          >
+            Continuar a Frontend →
+          </Link>
+        )}
       </div>
 
       {draft && payload.apiSpec && (
