@@ -240,12 +240,48 @@ Estados: `DRAFT` | `APPROVED`.
 4. Revisar Docker/ambientes/env vars (sin secretos) + obs/seguridad
 5. Cambiar selección → stack se adapta; aprobar bloquea hasta reabrir
 
+## Consistencia transversal (Sprint 8)
+
+Motor determinista de consistencia y contradicciones entre definición, modelo, API, frontend y arquitectura. Hallazgos BLOCKING bloquean el gate `PASSED` (previo a exportar). Incluye resolución/revalidación y suite unitaria en CI.
+
+### UI
+
+- `/dashboard/projects/[id]/consistency` — evaluar, resolver hallazgos, marcar PASSED / reabrir
+
+Estados: `DRAFT` | `BLOCKED` | `PASSED`.
+
+### API
+
+| Método | Ruta | Notas |
+|--------|------|-------|
+| `GET` | `/api/projects/[id]/consistency` | Informe actual o `null` |
+| `POST` | `/api/projects/[id]/consistency/generate` | Evalúa pipeline; preserva resoluciones |
+| `POST` | `/api/projects/[id]/consistency/resolve` | `{ findingId, resolution, version }` |
+| `POST` | `/api/projects/[id]/consistency/approve` | Solo sin BLOCKING abiertos → PASSED |
+| `POST` | `/api/projects/[id]/consistency/reopen` | PASSED → DRAFT |
+
+### Pruebas (SCRUM-40)
+
+```bash
+npm test
+```
+
+CI: GitHub Actions (`.github/workflows/test.yml`) ejecuta `npm test` en push/PR.
+
+### Checklist manual Sprint 8
+
+1. Completar pipeline hasta arquitectura APPROVED → evaluar consistencia
+2. Sin etapas aprobadas → hallazgos BLOCKING de pipeline
+3. Contradicción MVP excluye DELETE + API con DELETE → bloqueo
+4. Resolver hallazgo → revalida; aprobar con bloqueos → `422`
+5. PASSED bloquea regeneración hasta reabrir; `npm test` verde
+
 ## Estructura
 
 ```
 app/
   api/projects|invitations|health|me
-  dashboard/projects/[id]/definition|datamodel|apispec|frontend|architecture
+  dashboard/projects/[id]/definition|datamodel|apispec|frontend|architecture|consistency
   sign-in|sign-up
 lib/
   auth.ts
@@ -256,11 +292,13 @@ lib/
   apispec/      # generate, validate, service (Sprint 5)
   frontend/     # generate, mermaid, validate, service (Sprint 6)
   architecture/ # catalog, generate, validate, service (Sprint 7)
+  consistency/  # analyze, service (Sprint 8)
 prisma/
   schema.prisma
   migrations/
 generated/prisma/  # cliente generado (gitignore)
 tests/
+.github/workflows/test.yml
 proxy.ts
 ```
 
@@ -269,4 +307,4 @@ proxy.ts
 - Nunca commits de `.env.local` ni secretos
 - Listados y detalle de proyectos solo con membership
 - Distinción 401 (sin sesión) vs 403 (sin permiso)
-- Definición, modelo, API, frontend y arquitectura solo con membership del proyecto
+- Todas las etapas del pipeline solo con membership del proyecto

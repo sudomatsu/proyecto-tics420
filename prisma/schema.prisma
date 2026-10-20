@@ -55,6 +55,12 @@ enum ArchitectureSpecStatus {
   APPROVED
 }
 
+enum ConsistencyStatus {
+  DRAFT
+  BLOCKED
+  PASSED
+}
+
 model User {
   id          String   @id @default(cuid())
   clerkUserId String   @unique
@@ -65,10 +71,11 @@ model User {
   createdProjects   Project[]           @relation("ProjectCreator")
   sentInvitations   ProjectInvitation[] @relation("InvitationSender")
   auditEvents       AuditEvent[]
-  approvedModels              DataModel[]        @relation("DataModelApprover")
-  approvedApiSpecs            ApiSpec[]          @relation("ApiSpecApprover")
-  approvedFrontendSpecs       FrontendSpec[]     @relation("FrontendSpecApprover")
-  approvedArchitectureSpecs   ArchitectureSpec[] @relation("ArchitectureSpecApprover")
+  approvedModels              DataModel[]         @relation("DataModelApprover")
+  approvedApiSpecs            ApiSpec[]           @relation("ApiSpecApprover")
+  approvedFrontendSpecs       FrontendSpec[]      @relation("FrontendSpecApprover")
+  approvedArchitectureSpecs   ArchitectureSpec[]  @relation("ArchitectureSpecApprover")
+  approvedConsistencyReports  ConsistencyReport[] @relation("ConsistencyReportApprover")
 
   @@index([email])
 }
@@ -85,11 +92,12 @@ model Project {
   members     ProjectMember[]
   invitations ProjectInvitation[]
   auditEvents AuditEvent[]
-  definition        ProductDefinition?
-  dataModel         DataModel?
-  apiSpec           ApiSpec?
-  frontendSpec      FrontendSpec?
-  architectureSpec  ArchitectureSpec?
+  definition         ProductDefinition?
+  dataModel          DataModel?
+  apiSpec            ApiSpec?
+  frontendSpec       FrontendSpec?
+  architectureSpec   ArchitectureSpec?
+  consistencyReport  ConsistencyReport?
 }
 
 model ProjectMember {
@@ -238,4 +246,20 @@ model ArchitectureSpec {
 
   project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   approvedBy User?   @relation("ArchitectureSpecApprover", fields: [approvedById], references: [id])
+}
+
+model ConsistencyReport {
+  id           String             @id @default(cuid())
+  projectId    String             @unique
+  status       ConsistencyStatus  @default(DRAFT)
+  version      Int                @default(1)
+  summary      String             @default("")
+  findings     Json               @default("[]")
+  approvedAt   DateTime?
+  approvedById String?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  approvedBy User?   @relation("ConsistencyReportApprover", fields: [approvedById], references: [id])
 }

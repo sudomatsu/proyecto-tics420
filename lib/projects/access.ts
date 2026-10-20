@@ -1,8 +1,9 @@
-import type { MemberRole, ProjectMember, User } from "@/generated/prisma/client";
+import type { ProjectMember, User } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { forbidden, notFound, unauthorized } from "./errors";
+import { canEditRole, EDIT_ROLES } from "./roles";
 
-const EDIT_ROLES: MemberRole[] = ["OWNER", "EDITOR"];
+export { canEditRole, EDIT_ROLES } from "./roles";
 
 export type ProjectAccess = {
   user: User;
@@ -71,8 +72,4 @@ export function requireUser(user: User | null | undefined): User {
     throw unauthorized();
   }
   return user;
-}
-
-export function canEditRole(role: MemberRole) {
-  return EDIT_ROLES.includes(role);
 }
