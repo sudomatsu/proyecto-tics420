@@ -276,27 +276,45 @@ CI: GitHub Actions (`.github/workflows/test.yml`) ejecuta `npm test` en push/PR.
 4. Resolver hallazgo → revalida; aprobar con bloqueos → `422`
 5. PASSED bloquea regeneración hasta reabrir; `npm test` verde
 
+## Revisión y exportación Markdown (Sprint 9)
+
+Gate de validez previo a exportar, revisión consolidada del proyecto y generación de Markdown autocontenidos de **Especificación** y **Arquitectura**.
+
+### UI
+
+- `/dashboard/projects/[id]/export` — estados por etapa, bloqueos del gate con enlaces, generar/descargar `.md`
+
+### API
+
+| Método | Ruta | Notas |
+|--------|------|-------|
+| `GET` | `/api/projects/[id]/export` | Revisión + gate + meta del artefacto |
+| `POST` | `/api/projects/[id]/export/generate` | Requiere gate válido; persiste ambos Markdown |
+| `GET` | `/api/projects/[id]/export/specification` | Descarga `.md` (bloquea si gate inválido) |
+| `GET` | `/api/projects/[id]/export/architecture` | Descarga `.md` (bloquea si gate inválido) |
+
+### Checklist manual Sprint 9
+
+1. Abrir Revisión sin pipeline completo → gate lista bloqueos con enlaces
+2. Con consistencia PASSED → generar Markdown
+3. Descargar especificación y arquitectura; validar que son autocontenidos
+4. Reabrir consistencia → descarga/generación vuelve a `422`
+5. Tests de gate y markdown pasan
+
 ## Estructura
 
 ```
 app/
   api/projects|invitations|health|me
-  dashboard/projects/[id]/definition|datamodel|apispec|frontend|architecture|consistency
+  dashboard/projects/[id]/…|consistency|export
   sign-in|sign-up
 lib/
-  auth.ts
-  db.ts
-  projects/     # ensureUser, access, service, audit
-  definition/   # schema, evaluate, service (Sprint 3)
-  datamodel/    # generate, mermaid, validate, service (Sprint 4)
-  apispec/      # generate, validate, service (Sprint 5)
-  frontend/     # generate, mermaid, validate, service (Sprint 6)
-  architecture/ # catalog, generate, validate, service (Sprint 7)
-  consistency/  # analyze, service (Sprint 8)
+  … consistency/ (Sprint 8)
+  export/       # gate, markdown, service (Sprint 9)
 prisma/
   schema.prisma
   migrations/
-generated/prisma/  # cliente generado (gitignore)
+generated/prisma/
 tests/
 .github/workflows/test.yml
 proxy.ts
@@ -308,3 +326,4 @@ proxy.ts
 - Listados y detalle de proyectos solo con membership
 - Distinción 401 (sin sesión) vs 403 (sin permiso)
 - Todas las etapas del pipeline solo con membership del proyecto
+- Exportación Markdown solo con gate válido (sin saltos)
