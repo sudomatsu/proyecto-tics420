@@ -356,8 +356,11 @@ Variables útiles:
 | `DATABASE_URL` | Postgres (migrado) para el webServer |
 | `NEXT_PUBLIC_CLERK_*` / `CLERK_SECRET_KEY` | Clerk de test |
 | `PLAYWRIGHT_BASE_URL` | Si ya hay server (`http://localhost:3000`); evita levantar otro proceso en `:3000` |
-| `CLERK_TESTING_TOKEN` | Opcional, para specs autenticados futuros |
+| `CLERK_TESTING_TOKEN` | Opcional (Clerk Testing) |
+| `E2E_CLERK_USER_EMAIL` / `E2E_CLERK_USER_PASSWORD` | Usuario de prueba para E2E autenticados (dashboard, gate 422) |
 | `ANTHROPIC_API_KEY` | Vacío en E2E → sin Claude |
+
+Sin email/password de prueba, Playwright **omite** los specs autenticados (`authenticated`, `export-gate`) y corre smoke/401. En CI del repo propio, los secrets Clerk de app son **obligatorios** (el job E2E falla si faltan).
 
 ### Pruebas unitarias en Export
 
@@ -370,8 +373,8 @@ Variables útiles:
 1. Guión de evaluación recorrido de punta a punta con 2 usuarios
 2. Definición rechaza textos vagos críticos
 3. Markdown export compacto (secciones 1–8 / 1–6) + panel de unit tests
-4. `npm run test:unit` y `npm run test:e2e` verdes
-5. Push/PR dispara CI verde
+4. `npm run test:unit` y `npm run test:e2e` verdes (auth E2E con `E2E_CLERK_USER_*` si querés gate 422)
+5. Push/PR dispara CI verde (secrets Clerk obligatorios en el repo)
 
 ## Estructura
 

@@ -4,7 +4,14 @@ import { resolve } from "node:path";
 
 loadEnv({ path: resolve(process.cwd(), ".env.local") });
 
-const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? "http://127.0.0.1:3000";
+/**
+ * Bind: 0.0.0.0 (next start en 127.0.0.1 cuelga HTTP en este entorno).
+ * Health/baseURL: 127.0.0.1 (evitar localhost → ::1).
+ */
+const HEALTH_HOST = "127.0.0.1";
+const PORT = 3000;
+const baseURL =
+  process.env.PLAYWRIGHT_BASE_URL ?? `http://${HEALTH_HOST}:${PORT}`;
 
 export default defineConfig({
   testDir: "e2e",
@@ -23,18 +30,19 @@ export default defineConfig({
   webServer: process.env.PLAYWRIGHT_BASE_URL
     ? undefined
     : {
-        // `next start` evita el proxy inestable de `next dev`/Turbopack en runners.
         command:
           process.env.PLAYWRIGHT_WEB_SERVER_CMD ??
-          "npx next start --hostname 127.0.0.1 --port 3000",
-        url: `${baseURL}/api/health`,
+          "bash scripts/e2e-webserver.sh",
+        url: `http://${HEALTH_HOST}:${PORT}/api/health`,
         reuseExistingServer: !process.env.CI,
-        timeout: 180_000,
+        timeout: 240_000,
+        stdout: "pipe",
+        stderr: "pipe",
         env: {
           ...process.env,
-          // Deterministic generators in e2e (no Claude spend).
           ANTHROPIC_API_KEY: "",
-          CI: process.env.CI ?? "1",
+          E2E_BIND_HOST: "0.0.0.0",
+          E2E_PORT: String(PORT),
         },
       },
 });

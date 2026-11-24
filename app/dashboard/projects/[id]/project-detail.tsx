@@ -218,7 +218,7 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
 
         <Panel
           title="Invitar participante"
-          description="Solo OWNER puede invitar."
+          description="OWNER y EDITOR pueden invitar (VIEWER solo lectura)."
           icon={UserPlus}
         >
           <form onSubmit={onInvite} className="flex flex-wrap gap-3">

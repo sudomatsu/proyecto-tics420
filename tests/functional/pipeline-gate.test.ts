@@ -139,4 +139,38 @@ describe("flujo funcional pipeline → export", () => {
       true,
     );
   });
+
+  it("reabrir una etapa (p. ej. API DRAFT) bloquea el export", () => {
+    const gate = evaluateExportGate({
+      projectId: "proj_demo",
+      definitionStatus: "READY",
+      dataModelStatus: "APPROVED",
+      apiSpecStatus: "DRAFT",
+      frontendStatus: "APPROVED",
+      architectureStatus: "APPROVED",
+      consistencyStatus: "PASSED",
+      openBlockingFindings: 0,
+      openDefinitionBlockers: 0,
+    });
+    expect(gate.canExport).toBe(false);
+    expect(gate.blockers.some((b) => b.href.includes("/apispec"))).toBe(true);
+  });
+
+  it("etapa sin prerequisito (definición no READY) bloquea el export", () => {
+    const gate = evaluateExportGate({
+      projectId: "proj_demo",
+      definitionStatus: "BLOCKED",
+      dataModelStatus: "APPROVED",
+      apiSpecStatus: "APPROVED",
+      frontendStatus: "APPROVED",
+      architectureStatus: "APPROVED",
+      consistencyStatus: "PASSED",
+      openBlockingFindings: 0,
+      openDefinitionBlockers: 2,
+    });
+    expect(gate.canExport).toBe(false);
+    expect(gate.blockers.some((b) => b.href.includes("/definition"))).toBe(
+      true,
+    );
+  });
 });

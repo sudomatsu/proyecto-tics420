@@ -58,15 +58,25 @@ jobs:
         with:
           node-version: "20"
           cache: npm
-      - name: Detect Clerk secrets
+      - name: Require Clerk secrets
         id: clerk
         run: |
           if [ -n "$NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY" ] && [ -n "$CLERK_SECRET_KEY" ]; then
             echo "available=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Sin secrets Clerk: se omite Playwright browser. Unit/functional siguen en el job unit."
+            exit 0
           fi
+          # Forks sin secrets: aviso y omisión. Mismo repo: fallar en rojo (anti-regresión real).
+          IS_FORK="false"
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ "${{ github.event.pull_request.head.repo.full_name }}" != "${{ github.repository }}" ]; then
+            IS_FORK="true"
+          fi
+          if [ "$IS_FORK" = "true" ]; then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Fork sin secrets Clerk: se omite Playwright."
+            exit 0
+          fi
+          echo "::error::Faltan secrets NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY y CLERK_SECRET_KEY. Configuralos en el repo para el job E2E."
+          exit 1
       - name: Install
         if: steps.clerk.outputs.available == 'true'
         run: npm ci
@@ -81,9 +91,41 @@ jobs:
       - name: Build Next.js
         if: steps.clerk.outputs.available == 'true'
         run: npm run build
+      - name: Start Next.js server
+        if: steps.clerk.outputs.available == 'true'
+        run: |
+          # Bind 0.0.0.0: next start --hostname 127.0.0.1 puede aceptar TCP sin responder HTTP.
+          npx next start --hostname 0.0.0.0 --port 3000 > next-e2e.log 2>&1 &
+          echo $! > next-e2e.pid
+          for i in $(seq 1 90); do
+            if curl -fsS --max-time 2 http://127.0.0.1:3000/api/health | grep -q '"ok"'; then
+              echo "Next ready (health via 127.0.0.1:3000)"
+              exit 0
+            fi
+            if ! kill -0 "$(cat next-e2e.pid)" 2>/dev/null; then
+              echo "Next salió antes de estar listo:"
+              cat next-e2e.log || true
+              exit 1
+            fi
+            sleep 2
+          done
+          echo "Timeout esperando /api/health:"
+          cat next-e2e.log || true
+          exit 1
       - name: E2E tests
         if: steps.clerk.outputs.available == 'true'
+        env:
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:3000
+          E2E_CLERK_USER_EMAIL: ${{ secrets.E2E_CLERK_USER_EMAIL }}
+          E2E_CLERK_USER_PASSWORD: ${{ secrets.E2E_CLERK_USER_PASSWORD }}
+          CLERK_TESTING_TOKEN: ${{ secrets.CLERK_TESTING_TOKEN }}
         run: npm run test:e2e
+      - name: Stop Next.js server
+        if: always() && steps.clerk.outputs.available == 'true'
+        run: |
+          if [ -f next-e2e.pid ]; then
+            kill "$(cat next-e2e.pid)" 2>/dev/null || true
+          fi
       - name: Upload Playwright report
         if: failure() && steps.clerk.outputs.available == 'true'
         uses: actions/upload-artifact@v4
@@ -92,4 +134,5 @@ jobs:
           path: |
             playwright-report
             test-results
+            next-e2e.log
           if-no-files-found: ignore
