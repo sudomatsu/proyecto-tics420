@@ -4,8 +4,7 @@ const nextConfig: NextConfig = {
   /* config options here */
   experimental: {
     agentFeedback: true,
-    // Evita que `next dev`/`build` aborten bajo agentes/CI por el nudge de security upgrade.
-    agentUpgrade: false,
+    agentUpgrade: "security",
   },
   cacheComponents: true,
   partialPrefetching: true,
