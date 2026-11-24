@@ -4,6 +4,7 @@ import {
   type EdgeCaseKey,
   hasItems,
   isNonEmpty,
+  isSubstantial,
   normalizeSections,
 } from "./schema";
 
@@ -47,6 +48,16 @@ export function evaluateDefinition(
         "Sin un problema claro no se puede distinguir la necesidad de un listado de features.",
       severity: "BLOCKING",
     });
+  } else if (!isSubstantial(sections.problema)) {
+    blockers.push({
+      code: "problema_vago",
+      section: "problema",
+      question:
+        "¿Puedes concretar el problema (quién lo sufre, con qué frecuencia y qué impacto tiene)?",
+      reason:
+        "Un problema de una o dos palabras deja decisiones críticas implícitas para una IA externa.",
+      severity: "BLOCKING",
+    });
   }
 
   if (!isNonEmpty(sections.contexto)) {
@@ -56,6 +67,16 @@ export function evaluateDefinition(
       question: "¿En qué contexto ocurre el problema?",
       reason:
         "El contexto define usuarios, restricciones y el entorno donde vive la solución.",
+      severity: "BLOCKING",
+    });
+  } else if (!isSubstantial(sections.contexto, 16)) {
+    blockers.push({
+      code: "contexto_vago",
+      section: "problema",
+      question:
+        "¿En qué entorno concreto ocurre (empresa, curso, marketplace, etc.)?",
+      reason:
+        "Un contexto demasiado corto deja ambigüedades sobre restricciones y actores.",
       severity: "BLOCKING",
     });
   }
@@ -81,6 +102,16 @@ export function evaluateDefinition(
         "Si solo hay features propuestas sin necesidad, el alcance tenderá a inflarse sin criterio.",
       severity: "BLOCKING",
     });
+  } else if (!isSubstantial(sections.necesidad)) {
+    blockers.push({
+      code: "necesidad_vaga",
+      section: "problema",
+      question:
+        "¿Qué cambio de comportamiento o resultado de negocio debe lograr el producto?",
+      reason:
+        "La necesidad debe ser explícita; si no, el MVP y la API se inventan sin criterio.",
+      severity: "BLOCKING",
+    });
   }
 
   if (!isNonEmpty(sections.resultadosEsperados)) {
@@ -91,6 +122,16 @@ export function evaluateDefinition(
         "¿Qué resultados permitirían afirmar que el producto cumple su propósito?",
       reason:
         "Sin resultados evaluables no se puede validar el éxito del producto ni del MVP.",
+      severity: "BLOCKING",
+    });
+  } else if (!isSubstantial(sections.resultadosEsperados, 16)) {
+    blockers.push({
+      code: "resultados_vagos",
+      section: "problema",
+      question:
+        "¿Qué evidencia concreta (métrica, artefacto o comportamiento) prueba el éxito?",
+      reason:
+        "Resultados vagos impiden evaluar si la especificación exportada es suficiente.",
       severity: "BLOCKING",
     });
   }
@@ -135,6 +176,16 @@ export function evaluateDefinition(
       question: "¿Cuál es el recorrido principal que entrega el valor del producto?",
       reason:
         "El recorrido principal determina qué endpoints, datos y pantallas son indispensables.",
+      severity: "BLOCKING",
+    });
+  } else if (!isSubstantial(sections.recorridoPrincipal, 20)) {
+    blockers.push({
+      code: "recorrido_vago",
+      section: "usuarios_mvp",
+      question:
+        "¿Puedes describir el recorrido paso a paso (quién hace qué, desde entrada hasta valor)?",
+      reason:
+        "Un recorrido implícito deja pantallas y endpoints a interpretación de la IA externa.",
       severity: "BLOCKING",
     });
   }

@@ -36,6 +36,13 @@ import { notFound, unprocessable } from "@/lib/projects/errors";
 import { evaluateExportGate, type ExportGateResult } from "./gate";
 import { generateArchitectureMarkdown } from "./markdown-architecture";
 import { generateSpecificationMarkdown } from "./markdown-specification";
+import { suggestUnitTests } from "./suggest-unit-tests";
+import {
+  mergeUnitTests,
+  normalizeUnitTestInput,
+  parseUnitTests,
+  type UnitTestCase,
+} from "./unit-tests-schema";
 
 export type StageSnapshot = {
   id: string;
@@ -57,6 +64,7 @@ export type ExportReviewPayload = {
     hasSpecification: boolean;
     hasArchitecture: boolean;
   } | null;
+  unitTests: UnitTestCase[];
   consistencySummary: string | null;
   openBlockingFindings: number;
 };
@@ -291,6 +299,7 @@ function toReview(bundle: Awaited<ReturnType<typeof loadBundle>>): ExportReviewP
           hasArchitecture: Boolean(bundle.exportArtifact.architectureMd),
         }
       : null,
+    unitTests: parseUnitTests(bundle.exportArtifact?.unitTests),
     consistencySummary: bundle.consistencySummary,
     openBlockingFindings: bundle.openBlockingFindings,
   };
@@ -329,12 +338,14 @@ export async function generateExportArtifacts(
     throw unprocessable("Faltan artefactos aprobados para exportar");
   }
 
+  const unitTests = parseUnitTests(bundle.exportArtifact?.unitTests);
   const specificationMd = generateSpecificationMarkdown({
     projectName: bundle.project.name,
     sections: bundle.sections,
     dataModel: parseDataModel(bundle.dataModel),
     apiSpec: parseApi(bundle.apiSpec),
     frontend: parseFrontend(bundle.frontendSpec),
+    unitTests,
   });
   const architectureMd = generateArchitectureMarkdown({
     projectName: bundle.project.name,
@@ -363,6 +374,7 @@ export async function generateExportArtifacts(
           status: "GENERATED",
           specificationMd,
           architectureMd,
+          unitTests: [],
           generatedAt: new Date(),
           generatedById: user.id,
         },
@@ -381,6 +393,82 @@ export async function generateExportArtifacts(
 
   const refreshed = await loadBundle(projectId);
   return toReview(refreshed);
+}
+
+async function ensureExportArtifact(
+  projectId: string,
+): Promise<ExportArtifact> {
+  const existing = await prisma.exportArtifact.findUnique({
+    where: { projectId },
+  });
+  if (existing) return existing;
+  return prisma.exportArtifact.create({
+    data: { projectId, status: "EMPTY", unitTests: [] },
+  });
+}
+
+export async function listUnitTests(
+  user: User,
+  projectId: string,
+): Promise<{ unitTests: UnitTestCase[] }> {
+  await assertCanView(projectId, user);
+  const artifact = await prisma.exportArtifact.findUnique({
+    where: { projectId },
+  });
+  return { unitTests: parseUnitTests(artifact?.unitTests) };
+}
+
+export async function replaceUnitTests(
+  user: User,
+  projectId: string,
+  items: unknown,
+): Promise<{ unitTests: UnitTestCase[] }> {
+  await assertCanEdit(projectId, user);
+  await loadBundle(projectId);
+  const unitTests = normalizeUnitTestInput(items, "manual");
+  const artifact = await ensureExportArtifact(projectId);
+  await prisma.exportArtifact.update({
+    where: { id: artifact.id },
+    data: { unitTests },
+  });
+  await prisma.auditEvent.create({
+    data: {
+      projectId,
+      actorUserId: user.id,
+      action: "export.unit_tests_updated",
+      summary: `Pruebas unitarias actualizadas (${unitTests.length})`,
+    },
+  });
+  return { unitTests };
+}
+
+export async function suggestAndMergeUnitTests(
+  user: User,
+  projectId: string,
+): Promise<{ unitTests: UnitTestCase[]; added: number }> {
+  await assertCanEdit(projectId, user);
+  const bundle = await loadBundle(projectId);
+  const existing = parseUnitTests(bundle.exportArtifact?.unitTests);
+  const suggested = suggestUnitTests({
+    sections: bundle.sections,
+    apiSpec: bundle.apiSpec ? parseApi(bundle.apiSpec) : null,
+  });
+  const merged = mergeUnitTests(existing, suggested);
+  const added = merged.length - existing.length;
+  const artifact = await ensureExportArtifact(projectId);
+  await prisma.exportArtifact.update({
+    where: { id: artifact.id },
+    data: { unitTests: merged },
+  });
+  await prisma.auditEvent.create({
+    data: {
+      projectId,
+      actorUserId: user.id,
+      action: "export.unit_tests_suggested",
+      summary: `Sugerencias de pruebas unitarias (+${added}, total ${merged.length})`,
+    },
+  });
+  return { unitTests: merged, added };
 }
 
 export async function getExportMarkdown(

@@ -69,7 +69,9 @@ Abre [http://localhost:3000](http://localhost:3000).
 | `npm run build` | `prisma generate` + build Next |
 | `npm start` | Servidor de producción |
 | `npm run lint` | ESLint |
-| `npm test` | Vitest |
+| `npm test` / `npm run test:unit` | Vitest (unitarias + funcionales) |
+| `npm run test:e2e` | Playwright (smoke + auth + API funcionales) |
+| `npm run test:ci` | lint + unit + e2e (local) |
 | `npm run db:generate` | Genera Prisma Client |
 | `npm run db:migrate` | Migra schema a Postgres |
 | `npm run db:studio` | Prisma Studio |
@@ -304,8 +306,10 @@ Gate de validez previo a exportar, revisión consolidada del proyecto y generaci
 
 | Método | Ruta | Notas |
 |--------|------|-------|
-| `GET` | `/api/projects/[id]/export` | Revisión + gate + meta del artefacto |
-| `POST` | `/api/projects/[id]/export/generate` | Requiere gate válido; persiste ambos Markdown |
+| `GET` | `/api/projects/[id]/export` | Revisión + gate + meta del artefacto + unitTests |
+| `POST` | `/api/projects/[id]/export/generate` | Requiere gate válido; persiste ambos Markdown (§8 tests) |
+| `GET/PUT` | `/api/projects/[id]/export/unit-tests` | Listar / reemplazar casos de prueba |
+| `POST` | `/api/projects/[id]/export/unit-tests/suggest` | Sugerir y mergear casos deterministas |
 | `GET` | `/api/projects/[id]/export/specification` | Descarga `.md` (bloquea si gate inválido) |
 | `GET` | `/api/projects/[id]/export/architecture` | Descarga `.md` (bloquea si gate inválido) |
 
@@ -316,6 +320,58 @@ Gate de validez previo a exportar, revisión consolidada del proyecto y generaci
 3. Descargar especificación y arquitectura; validar que son autocontenidos
 4. Reabrir consistencia → descarga/generación vuelve a `422`
 5. Tests de gate y markdown pasan
+
+## Evaluación y calidad (Sprint 10)
+
+Preparación para ensayo con IA externa, suite funcional/E2E y CI anti-regresión.
+
+### Guión de evaluación (demo)
+
+1. **Usuario A (owner):** crea proyecto “Ensayo Ideator”.
+2. Idea de ejemplo: *“App para que un equipo de 3–8 personas convierta una idea informal en especificación Markdown lista para una IA externa, con roles owner/editor/viewer y export solo si el pipeline es válido.”*
+3. Completa definición (resuelve bloqueantes; evita textos de 1–2 palabras) → **Marcar lista**.
+4. Genera y aprueba en orden: Datos → API → Frontend → Arquitectura → Consistencia.
+5. En **Revisión/Export**: usa **Sugerir pruebas** (o agrega manualmente), genera Markdown y descarga `especificación.md` + `arquitectura.md` (la especificación incluye §8 con los casos).
+6. **Usuario B (editor o viewer):** acepta invitación; confirma que viewer no edita y editor sí (según rol).
+7. Criterio “listo para IA externa”: con solo los dos `.md`, un tercero puede implementar sin abrir Ideator.
+
+### Tests y CI
+
+```bash
+npm run test:unit    # Vitest
+npm run test:e2e     # Playwright (servidor en playwright.config)
+npm run test:ci      # lint + unit + e2e
+```
+
+CI (`.github/workflows/test.yml`):
+- Job `unit`: `lint` + Vitest (incluye `tests/functional/`). Falla en rojo con logs claros.
+- Job `e2e`: Postgres + Playwright. Requiere secrets `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` y `CLERK_SECRET_KEY`; si faltan, el job avisa y omite browser (las funcionales del job unit siguen cubriendo gate/pipeline).
+
+E2E usa generadores **deterministas** (`ANTHROPIC_API_KEY` vacío). Auth de browser: redirect a Clerk sin sesión; API 401 vía `request`.
+
+Variables útiles:
+
+| Variable | Uso |
+|----------|-----|
+| `DATABASE_URL` | Postgres (migrado) para el webServer |
+| `NEXT_PUBLIC_CLERK_*` / `CLERK_SECRET_KEY` | Clerk de test |
+| `PLAYWRIGHT_BASE_URL` | Si ya hay server (`http://localhost:3000`); evita levantar otro proceso en `:3000` |
+| `CLERK_TESTING_TOKEN` | Opcional, para specs autenticados futuros |
+| `ANTHROPIC_API_KEY` | Vacío en E2E → sin Claude |
+
+### Pruebas unitarias en Export
+
+- Panel en `/dashboard/projects/[id]/export`: **Sugerir** (determinista desde API + definición) o **Agregar** manual.
+- Persistidas en `ExportArtifact.unitTests`; al regenerar Markdown van a **§8** de la especificación.
+- API: `GET/PUT /api/projects/[id]/export/unit-tests`, `POST …/unit-tests/suggest`.
+
+### Checklist Sprint 10
+
+1. Guión de evaluación recorrido de punta a punta con 2 usuarios
+2. Definición rechaza textos vagos críticos
+3. Markdown export compacto (secciones 1–8 / 1–6) + panel de unit tests
+4. `npm run test:unit` y `npm run test:e2e` verdes
+5. Push/PR dispara CI verde
 
 ## Estructura
 

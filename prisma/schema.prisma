@@ -278,6 +278,7 @@ model ExportArtifact {
   version          Int          @default(1)
   specificationMd  String       @default("")
   architectureMd   String       @default("")
+  unitTests        Json         @default("[]")
   generatedAt      DateTime?
   generatedById    String?
   createdAt        DateTime     @default(now())

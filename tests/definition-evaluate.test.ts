@@ -93,4 +93,19 @@ describe("evaluateDefinition", () => {
     expect(result.openBlockingCount).toBe(0);
     expect(result.completeness.every((section) => section.complete)).toBe(true);
   });
+
+  it("bloquea textos demasiado vagos aunque no estén vacíos", () => {
+    const result = evaluateDefinition(
+      completeSections({
+        problema: "Mal UX",
+        necesidad: "Mejorar",
+        recorridoPrincipal: "Usar app",
+      }),
+    );
+    expect(result.canMarkReady).toBe(false);
+    expect(result.blockers.some((b) => b.code === "problema_vago")).toBe(true);
+    expect(result.blockers.some((b) => b.code === "necesidad_vaga")).toBe(true);
+    expect(result.blockers.some((b) => b.code === "recorrido_vago")).toBe(true);
+  });
 });
+

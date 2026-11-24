@@ -20,7 +20,8 @@ export function definitionFromIdeaPrompt(
 ${clipped}
 """
 
-JSON con claves: problema,contexto,situacionActual,necesidad,featuresPropuestas,resultadosEsperados (strings); tiposUsuario,mvpIncluye,mvpExcluye,requisitosFuncionales,reglasNegocio,restricciones,integraciones,seguridad (string[], 2–6 ítems); recorridoPrincipal (string); esMultiUsuario ("si"|"no"); casosBorde {faltaInformacion,accionFallida,permisosInsuficientes,recursoInexistente,datosInvalidos,dependenciaExterna}. Textos no vacíos; casosBorde concretos y cortos.${modificationsPromptBlock(modifications)}`,
+JSON con claves: problema,contexto,situacionActual,necesidad,featuresPropuestas,resultadosEsperados (strings); tiposUsuario,mvpIncluye,mvpExcluye,requisitosFuncionales,reglasNegocio,restricciones,integraciones,seguridad (string[], 2–6 ítems); recorridoPrincipal (string); esMultiUsuario ("si"|"no"); casosBorde {faltaInformacion,accionFallida,permisosInsuficientes,recursoInexistente,datosInvalidos,dependenciaExterna}.
+Reglas: textos ≥1 frase concreta (no placeholders); listas 2–6 ítems accionables; mvpExcluye obligatorio; recorrido con pasos explícitos; casosBorde concretos (1 línea c/u). No dejes decisiones críticas implícitas.${modificationsPromptBlock(modifications)}`,
   };
 }
 
