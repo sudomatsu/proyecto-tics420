@@ -58,15 +58,25 @@ jobs:
         with:
           node-version: "20"
           cache: npm
-      - name: Detect Clerk secrets
+      - name: Require Clerk secrets
         id: clerk
         run: |
           if [ -n "$NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY" ] && [ -n "$CLERK_SECRET_KEY" ]; then
             echo "available=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Sin secrets Clerk: se omite Playwright browser. Unit/functional siguen en el job unit."
+            exit 0
           fi
+          # Forks sin secrets: aviso y omisión. Mismo repo: fallar en rojo (anti-regresión real).
+          IS_FORK="false"
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ "${{ github.event.pull_request.head.repo.full_name }}" != "${{ github.repository }}" ]; then
+            IS_FORK="true"
+          fi
+          if [ "$IS_FORK" = "true" ]; then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Fork sin secrets Clerk: se omite Playwright."
+            exit 0
+          fi
+          echo "::error::Faltan secrets NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY y CLERK_SECRET_KEY. Configuralos en el repo para el job E2E."
+          exit 1
       - name: Install
         if: steps.clerk.outputs.available == 'true'
         run: npm ci
@@ -83,6 +93,10 @@ jobs:
         run: npm run build
       - name: E2E tests
         if: steps.clerk.outputs.available == 'true'
+        env:
+          E2E_CLERK_USER_EMAIL: ${{ secrets.E2E_CLERK_USER_EMAIL }}
+          E2E_CLERK_USER_PASSWORD: ${{ secrets.E2E_CLERK_USER_PASSWORD }}
+          CLERK_TESTING_TOKEN: ${{ secrets.CLERK_TESTING_TOKEN }}
         run: npm run test:e2e
       - name: Upload Playwright report
         if: failure() && steps.clerk.outputs.available == 'true'

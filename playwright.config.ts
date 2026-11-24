@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 
 loadEnv({ path: resolve(process.cwd(), ".env.local") });
 
+// Forzar IPv4: `localhost` → ::1 choca si Next solo escucha en 127.0.0.1.
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? "http://127.0.0.1:3000";
 
 export default defineConfig({
@@ -23,10 +24,10 @@ export default defineConfig({
   webServer: process.env.PLAYWRIGHT_BASE_URL
     ? undefined
     : {
-        // `next start` evita el proxy inestable de `next dev`/Turbopack en runners.
+        // Escucha en 0.0.0.0 para aceptar 127.0.0.1 y evitar ECONNRESET IPv6.
         command:
           process.env.PLAYWRIGHT_WEB_SERVER_CMD ??
-          "npx next start --hostname 127.0.0.1 --port 3000",
+          "npx next start --hostname 0.0.0.0 --port 3000",
         url: `${baseURL}/api/health`,
         reuseExistingServer: !process.env.CI,
         timeout: 180_000,
