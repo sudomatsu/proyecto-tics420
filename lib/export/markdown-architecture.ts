@@ -1,5 +1,6 @@
 import type { ArchitectureSpecDocument } from "@/lib/architecture/schema";
 import { toMermaidComponents } from "@/lib/architecture/mermaid";
+import { clipText } from "./markdown-compact";
 
 export type ArchitectureMarkdownInput = {
   projectName: string;
@@ -21,7 +22,7 @@ export function generateArchitectureMarkdown(
     "> Documento autocontenido de decisiones técnicas y operacionales. No debe contradecir la Especificación del producto.",
   );
   lines.push("");
-  lines.push(architecture.explanation);
+  lines.push(clipText(architecture.explanation, 400));
   lines.push("");
 
   lines.push("## 1. Arquitectura seleccionada");
@@ -33,13 +34,17 @@ export function generateArchitectureMarkdown(
     lines.push("");
     lines.push(`**Ajuste (score):** ${selected.fitScore}`);
     lines.push("");
-    lines.push(`**Justificación:** ${selected.fitReason}`);
+    lines.push(`**Justificación:** ${clipText(selected.fitReason, 280)}`);
     lines.push("");
     lines.push("### Ventajas");
-    for (const p of selected.pros) lines.push(`- ${p}`);
+    for (const p of selected.pros.slice(0, 6)) {
+      lines.push(`- ${clipText(p, 160)}`);
+    }
     lines.push("");
     lines.push("### Límites");
-    for (const c of selected.cons) lines.push(`- ${c}`);
+    for (const c of selected.cons.slice(0, 6)) {
+      lines.push(`- ${clipText(c, 160)}`);
+    }
     lines.push("");
   }
 
@@ -47,27 +52,29 @@ export function generateArchitectureMarkdown(
   lines.push("");
   lines.push("| Opción | Origen | Persistencia | Backend | Frontend | Score |");
   lines.push("|---|---|---|---|---|---|");
-  for (const opt of architecture.catalog) {
+  for (const opt of architecture.catalog.slice(0, 5)) {
     const mark = opt.id === architecture.selectedId ? " ✓" : "";
     lines.push(
-      `| ${opt.name}${mark} | ${opt.origin} | ${opt.persistence} | ${opt.backend} | ${opt.frontend} | ${opt.fitScore} |`,
+      `| ${opt.name}${mark} | ${opt.origin} | ${clipText(opt.persistence, 40)} | ${clipText(opt.backend, 40)} | ${clipText(opt.frontend, 40)} | ${opt.fitScore} |`,
     );
   }
   lines.push("");
 
   lines.push("## 3. Stack operable");
   lines.push("");
-  lines.push(`- **Persistencia:** ${architecture.stack.persistence}`);
-  lines.push(`- **Backend:** ${architecture.stack.backend}`);
-  lines.push(`- **Frontend:** ${architecture.stack.frontend}`);
-  lines.push(`- **Comunicación:** ${architecture.stack.communication}`);
-  lines.push(`- **Docker / contenedores:** ${architecture.stack.docker}`);
+  lines.push(`- **Persistencia:** ${clipText(architecture.stack.persistence, 120)}`);
+  lines.push(`- **Backend:** ${clipText(architecture.stack.backend, 120)}`);
+  lines.push(`- **Frontend:** ${clipText(architecture.stack.frontend, 120)}`);
+  lines.push(
+    `- **Comunicación:** ${clipText(architecture.stack.communication, 120)}`,
+  );
+  lines.push(`- **Docker / contenedores:** ${clipText(architecture.stack.docker, 120)}`);
   lines.push("");
 
   lines.push("### Componentes");
   lines.push("");
-  for (const c of architecture.stack.components) {
-    lines.push(`- **${c.name}:** ${c.role}`);
+  for (const c of architecture.stack.components.slice(0, 12)) {
+    lines.push(`- **${c.name}:** ${clipText(c.role, 160)}`);
   }
   lines.push("");
   lines.push("### Diagrama de componentes (Mermaid)");
@@ -79,12 +86,12 @@ export function generateArchitectureMarkdown(
 
   lines.push("## 4. Ambientes y configuración");
   lines.push("");
-  for (const env of architecture.stack.environments) {
+  for (const env of architecture.stack.environments.slice(0, 3)) {
     lines.push(`### ${env.name}`);
     lines.push("");
-    lines.push(`${env.purpose}`);
+    lines.push(clipText(env.purpose, 200));
     lines.push("");
-    lines.push(`_${env.notes}_`);
+    lines.push(`_${clipText(env.notes, 160)}_`);
     lines.push("");
   }
 
@@ -92,41 +99,51 @@ export function generateArchitectureMarkdown(
   lines.push("");
   lines.push("| Variable | Secreto | Ambientes | Propósito |");
   lines.push("|---|---|---|---|");
-  for (const v of architecture.stack.envVars) {
+  for (const v of architecture.stack.envVars.slice(0, 20)) {
     lines.push(
-      `| \`${v.name}\` | ${v.secret ? "sí" : "no"} | ${v.environments.join(", ")} | ${v.purpose} |`,
+      `| \`${v.name}\` | ${v.secret ? "sí" : "no"} | ${v.environments.join(", ")} | ${clipText(v.purpose, 100)} |`,
     );
   }
   lines.push("");
 
   lines.push("## 5. Identidad, autorización y amenazas");
   lines.push("");
-  lines.push(`**Identidad:** ${architecture.security.identity}`);
-  lines.push("");
-  lines.push(`**Sesión / token:** ${architecture.security.sessionOrToken}`);
-  lines.push("");
-  lines.push(`**SSO:** ${architecture.security.sso}`);
+  lines.push(`**Identidad:** ${clipText(architecture.security.identity, 160)}`);
   lines.push("");
   lines.push(
-    `**Autorización por proyecto:** ${architecture.security.projectAuthorization}`,
+    `**Sesión / token:** ${clipText(architecture.security.sessionOrToken, 160)}`,
+  );
+  lines.push("");
+  lines.push(`**SSO:** ${clipText(architecture.security.sso, 160)}`);
+  lines.push("");
+  lines.push(
+    `**Autorización por proyecto:** ${clipText(architecture.security.projectAuthorization, 200)}`,
   );
   lines.push("");
   lines.push("### Amenazas consideradas");
-  for (const t of architecture.security.threats) lines.push(`- ${t}`);
+  for (const t of architecture.security.threats.slice(0, 8)) {
+    lines.push(`- ${clipText(t, 160)}`);
+  }
   lines.push("");
 
   lines.push("## 6. Observabilidad");
   lines.push("");
-  lines.push(`**Logging:** ${architecture.observability.logging}`);
+  lines.push(`**Logging:** ${clipText(architecture.observability.logging, 160)}`);
   lines.push("");
-  lines.push(`**Métricas:** ${architecture.observability.metrics}`);
+  lines.push(`**Métricas:** ${clipText(architecture.observability.metrics, 160)}`);
   lines.push("");
-  lines.push(`**Trazabilidad:** ${architecture.observability.tracing}`);
+  lines.push(
+    `**Trazabilidad:** ${clipText(architecture.observability.tracing, 160)}`,
+  );
   lines.push("");
-  lines.push(`**Monitoreo:** ${architecture.observability.monitoring}`);
+  lines.push(
+    `**Monitoreo:** ${clipText(architecture.observability.monitoring, 160)}`,
+  );
   lines.push("");
   lines.push("### Health checks");
-  for (const h of architecture.observability.healthChecks) lines.push(`- ${h}`);
+  for (const h of architecture.observability.healthChecks.slice(0, 8)) {
+    lines.push(`- ${clipText(h, 120)}`);
+  }
   lines.push("");
 
   lines.push("---");

@@ -1,7 +1,7 @@
 import type { ProjectMember, User } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { forbidden, notFound, unauthorized } from "./errors";
-import { canEditRole, EDIT_ROLES } from "./roles";
+import { EDIT_ROLES } from "./roles";
 
 export { canEditRole, EDIT_ROLES } from "./roles";
 

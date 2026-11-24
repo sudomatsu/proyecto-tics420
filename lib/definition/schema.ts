@@ -96,6 +96,15 @@ export function isNonEmpty(value: string | undefined | null) {
   return Boolean(value && value.trim().length > 0);
 }
 
+/** Texto usable para evaluación: evita placeholders de 1–2 palabras. */
+export function isSubstantial(
+  value: string | undefined | null,
+  minChars = 24,
+) {
+  const t = value?.trim() ?? "";
+  return t.length >= minChars;
+}
+
 export function hasItems(values: string[] | undefined | null) {
   return Boolean(values?.some((item) => isNonEmpty(item)));
 }
